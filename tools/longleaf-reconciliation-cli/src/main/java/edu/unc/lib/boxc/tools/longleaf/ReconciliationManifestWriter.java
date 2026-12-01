@@ -55,7 +55,7 @@ public class ReconciliationManifestWriter {
     }
 
     /**
-     * Extracts, sorts, and deduplicates verified Fedora URIs for AMQ submission.
+     * Extracts verified Fedora URIs for AMQ submission.
      *
      * @param verified verified manifest records.
      * @param output destination for one URI per line.
@@ -74,12 +74,11 @@ public class ReconciliationManifestWriter {
                 }
             }
         }
-        ManifestFiles.sortDistinct(raw, output);
-        Files.deleteIfExists(raw);
+        ManifestFiles.moveIntoPlace(raw, output);
     }
 
     /**
-     * Combines input and Fedora-validation failures into a sorted rejection report.
+     * Combines input and Fedora-validation failures into a rejection report.
      *
      * @param inputExceptions malformed Longleaf or Solr records.
      * @param validationRejected failed Fedora validations.
@@ -92,8 +91,7 @@ public class ReconciliationManifestWriter {
             copy(inputExceptions, writer);
             copy(validationRejected, writer);
         }
-        ManifestFiles.sortDistinct(raw, output);
-        Files.deleteIfExists(raw);
+        ManifestFiles.moveIntoPlace(raw, output);
     }
 
     /**

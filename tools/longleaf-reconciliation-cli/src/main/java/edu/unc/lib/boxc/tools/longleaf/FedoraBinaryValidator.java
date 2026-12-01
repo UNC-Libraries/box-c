@@ -101,7 +101,7 @@ public class FedoraBinaryValidator {
     }
 
     /**
-     * Sorts persisted validation progress into stable verified and rejected manifests.
+     * Separates persisted validation progress into verified and rejected manifests.
      *
      * @param progress append-only validation result records.
      * @param verified destination for successful validations.
@@ -128,10 +128,8 @@ public class FedoraBinaryValidator {
                 }
             }
         }
-        ManifestFiles.sortDistinct(verifiedRaw, verified);
-        ManifestFiles.sortDistinct(rejectedRaw, rejected);
-        Files.deleteIfExists(verifiedRaw);
-        Files.deleteIfExists(rejectedRaw);
+        ManifestFiles.moveIntoPlace(verifiedRaw, verified);
+        ManifestFiles.moveIntoPlace(rejectedRaw, rejected);
     }
 
     private Set<String> completedKeys(Path progress) throws IOException {

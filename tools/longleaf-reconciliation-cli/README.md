@@ -108,9 +108,9 @@ Stages 1 through 3 use temporary files and are published only after success. Exi
 | `solr-candidates.txt` | Stage 2 | Sorted, unique logical keys for candidates from Solr. |
 | `unregistered-candidates.tsv` | Stage 3 | Unregistered candidate logical keys and intended Fedora URIs. |
 | `validation-progress.tsv` | Stage 4 | Durable append-only verified/rejected results used for resume. |
-| `verified.tsv` | Stage 4 | Sorted verified records: logical key, Fedora URI, and `Content-Location`. |
-| `validation-rejected.tsv` | Stage 4 | Sorted Fedora validation failures. |
-| `registration-input.txt` | Stage 5 | Sorted, unique verified Fedora URIs. Review this before submission. |
+| `verified.tsv` | Stage 4 | Verified records: logical key, Fedora URI, and `Content-Location`. |
+| `validation-rejected.tsv` | Stage 4 | Fedora validation failures. |
+| `registration-input.txt` | Stage 5 | Verified Fedora URIs. Review this before submission. |
 | `input-exceptions.tsv` | Stages 1-2 | Malformed or ineligible Longleaf and Solr values. |
 | `rejected.tsv` | Stage 5 | Combined input exceptions and Fedora validation failures. |
 | `summary.json` / `summary.txt` | Stage 5 | Configuration, cursor, count, and run-time metadata. |
