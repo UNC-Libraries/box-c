@@ -199,7 +199,7 @@ public class FedoraBinaryValidator {
         return request.build();
     }
 
-    private boolean isFileUri(String value) {
+    static boolean isFileUri(String value) {
         if (value == null || value.isBlank()) {
             return false;
         }

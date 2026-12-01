@@ -72,7 +72,7 @@ solr.password=repository-password
 solr.maxDocuments=100
 
 longleaf.export=/secure/exports/longleaf-paths.txt
-longleaf.storageRoot=/data/ll_its_repl/box-c/prod/primary_storage
+longleaf.storageRoot=/path/to/primary_storage
 
 fcrepo.baseUri=http://localhost:8181/fcrepo/rest
 fcrepo.username=repository-user

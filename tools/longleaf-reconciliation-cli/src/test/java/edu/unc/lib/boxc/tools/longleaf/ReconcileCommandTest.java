@@ -21,6 +21,7 @@ import picocli.CommandLine;
 public class ReconcileCommandTest {
     private static final String ID = "000000ad-84dd-45cc-be7c-b399eb1a7c7e";
     private HttpServer server;
+    private int solrRequestCount;
 
     @AfterEach
     public void stopServer() {
@@ -71,6 +72,29 @@ public class ReconcileCommandTest {
         assertEquals(List.of(baseUrl() + "/rest/content/00/00/00/ad/" + ID + "/datafs/techmd_fits"),
                 Files.readAllLines(directory.resolve("registration-input.txt"), StandardCharsets.UTF_8));
         assertEquals(List.of(), Files.readAllLines(directory.resolve("rejected.tsv"), StandardCharsets.UTF_8));
+        assertEquals(2, solrRequestCount);
+    }
+
+    @Test
+    public void reconcilesUsingPropertiesFile() throws Exception {
+        startServer();
+        Path directory = Files.createTempDirectory("longleaf-reconcile-config-");
+        Path export = directory.resolve("paths.txt");
+        Path output = directory.resolve("output");
+        Path config = directory.resolve("reconcile.properties");
+        Files.writeString(export, "/storage/00/00/00/ad/" + ID + "/datafs/original_file\n", StandardCharsets.UTF_8);
+        Files.writeString(config, "solr.url=" + baseUrl() + "/solr/access\n"
+                + "longleaf.export=" + export + "\n"
+                + "longleaf.storageRoot=/storage\n"
+                + "fcrepo.baseUri=" + baseUrl() + "/rest\n"
+                + "output=" + output + "\n", StandardCharsets.UTF_8);
+
+        int result = new CommandLine(new LongleafReconciliationCli()).execute("--config", config.toString(), "reconcile");
+
+        assertEquals(0, result);
+        assertEquals(List.of(baseUrl() + "/rest/content/00/00/00/ad/" + ID + "/datafs/techmd_fits"),
+                Files.readAllLines(output.resolve("registration-input.txt"), StandardCharsets.UTF_8));
+        assertEquals(2, solrRequestCount);
     }
 
     private void startServer() throws IOException {
@@ -86,10 +110,18 @@ public class ReconcileCommandTest {
     private void respond(HttpExchange exchange) throws IOException {
         String path = exchange.getRequestURI().getPath();
         if (path.equals("/solr/access/select")) {
-            String cursor = exchange.getRequestURI().getQuery().contains("cursorMark=%2A") ? "next" : "next";
-            String docs = "next".equals(cursor) && !exchange.getRequestURI().getQuery().contains("cursorMark=next")
-                    ? "[{\"id\":\"" + ID + "\",\"datastream\":[\"techmd_fits|x\",\"original_file|x\",\"jp2|x\"]}]"
-                    : "[]";
+            solrRequestCount++;
+            String query = exchange.getRequestURI().getQuery();
+            String docs;
+            if (query.contains("cursorMark=*")) {
+                docs = "[{\"id\":\"" + ID + "\",\"datastream\":[\"techmd_fits|x\",\"original_file|x\",\"jp2|x\"]}]";
+            } else if (query.contains("cursorMark=next")) {
+                docs = "[]";
+            } else {
+                exchange.sendResponseHeaders(400, -1);
+                exchange.close();
+                return;
+            }
             byte[] body = ("{\"response\":{\"docs\":" + docs + "},\"nextCursorMark\":\"next\"}")
                     .getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().set("Content-Type", "application/json");
