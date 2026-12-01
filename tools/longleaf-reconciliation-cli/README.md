@@ -77,7 +77,6 @@ longleaf.storageRoot=/data/ll_its_repl/box-c/prod/primary_storage
 fcrepo.baseUri=http://localhost:8181/fcrepo/rest
 fcrepo.username=repository-user
 fcrepo.password=repository-password
-fcrepo.timeoutSeconds=30
 fcrepo.retryCount=2
 fcrepo.maxConcurrentRequests=10
 
@@ -106,8 +105,8 @@ Stages 1 through 3 use temporary files and are published only after success. Exi
 | File | Produced by | Contents |
 | --- | --- | --- |
 | `longleaf-registered-normalized.txt` | Stage 1 | Sorted, unique normalized Longleaf keys. |
-| `solr-candidates.txt` | Stage 2 | Sorted, unique candidate records: logical key, Solr ID, and datastream ID. |
-| `unregistered-candidates.tsv` | Stage 3 | Unregistered candidates with Solr metadata and intended Fedora URI. |
+| `solr-candidates.txt` | Stage 2 | Sorted, unique logical keys for candidates from Solr. |
+| `unregistered-candidates.tsv` | Stage 3 | Unregistered candidate logical keys and intended Fedora URIs. |
 | `validation-progress.tsv` | Stage 4 | Durable append-only verified/rejected results used for resume. |
 | `verified.tsv` | Stage 4 | Sorted verified records: logical key, Fedora URI, and `Content-Location`. |
 | `validation-rejected.tsv` | Stage 4 | Sorted Fedora validation failures. |

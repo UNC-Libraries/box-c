@@ -28,6 +28,7 @@ import java.util.concurrent.TimeUnit;
  */
 public class FedoraBinaryValidator {
     private final HttpClient client;
+    private final static Duration TIMEOUT = Duration.ofSeconds(60);
 
     public FedoraBinaryValidator() {
         this(HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build());
@@ -44,29 +45,31 @@ public class FedoraBinaryValidator {
      * @param progress Path where append-only validation result records log will be written.
      * @param concurrency maximum in-flight Fedora requests.
      * @param retryCount number of retries for connection failures and 5xx responses.
-     * @param timeout timeout for each Fedora request.
      * @param username optional HTTP basic-auth user.
      * @param password optional HTTP basic-auth password.
      * @throws IOException if progress cannot be read or written.
      * @throws InterruptedException if validation is interrupted.
      */
-    public void validateCandidates(Path unregisteredCandidates, Path progress, int concurrency, int retryCount, Duration timeout,
-            String username, String password) throws IOException, InterruptedException {
+    public void validateCandidates(Path unregisteredCandidates, Path progress, int concurrency, int retryCount,
+                                   String username, String password)
+            throws IOException, InterruptedException {
         Set<String> completed = completedKeys(progress);
         ExecutorService workers = Executors.newFixedThreadPool(concurrency);
         ExecutorCompletionService<Void> completedTasks = new ExecutorCompletionService<>(workers);
         int inFlight = 0;
         try (BufferedWriter writer = Files.newBufferedWriter(progress, StandardCharsets.UTF_8,
                 StandardOpenOption.CREATE, StandardOpenOption.APPEND)) {
+            // Read through the list of candidates and concurrently look them up in fedora
             try (BufferedReader reader = Files.newBufferedReader(unregisteredCandidates, StandardCharsets.UTF_8)) {
                 String line;
                 while ((line = reader.readLine()) != null) {
                     String[] parts = line.split("\t", -1);
-                    if (parts.length < 4 || completed.contains(parts[0])) {
+                    if (parts.length < 2 || completed.contains(parts[0])) {
                         continue;
                     }
+                    // Submit task to look up fedora object
                     completedTasks.submit(() -> {
-                        validateOne(parts[0], parts[3], retryCount, timeout, username, password, writer);
+                        validateOne(parts[0], parts[1], retryCount, username, password, writer);
                         return null;
                     });
                     inFlight++;
@@ -148,19 +151,13 @@ public class FedoraBinaryValidator {
         return keys;
     }
 
-    private void validateOne(String key, String uri, int retryCount, Duration timeout, String username, String password,
+    private void validateOne(String key, String uri, int retryCount, String username, String password,
             BufferedWriter writer) {
         String result;
         for (int attempt = 0;; attempt++) {
             try {
-                HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(uri)).timeout(timeout)
-                        .method("HEAD", HttpRequest.BodyPublishers.noBody());
-                if (username != null) {
-                    String credentials = username + ":" + (password == null ? "" : password);
-                    request.header("Authorization", "Basic " + java.util.Base64.getEncoder()
-                            .encodeToString(credentials.getBytes(StandardCharsets.UTF_8)));
-                }
-                HttpResponse<Void> response = client.send(request.build(), HttpResponse.BodyHandlers.discarding());
+                HttpRequest request = buildRequest(uri, username, password);
+                HttpResponse<Void> response = client.send(request, HttpResponse.BodyHandlers.discarding());
                 if (response.statusCode() >= 500 && attempt < retryCount) {
                     continue;
                 }
@@ -191,6 +188,17 @@ public class FedoraBinaryValidator {
                 throw new IllegalStateException("Unable to write validation progress", e);
             }
         }
+    }
+
+    private HttpRequest buildRequest(String uri, String username, String password) {
+        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(uri)).timeout(TIMEOUT)
+                .method("HEAD", HttpRequest.BodyPublishers.noBody());
+        if (username != null) {
+            String credentials = username + ":" + (password == null ? "" : password);
+            request.header("Authorization", "Basic " + java.util.Base64.getEncoder()
+                    .encodeToString(credentials.getBytes(StandardCharsets.UTF_8)));
+        }
+        return request.build();
     }
 
     private boolean isFileUri(String value) {

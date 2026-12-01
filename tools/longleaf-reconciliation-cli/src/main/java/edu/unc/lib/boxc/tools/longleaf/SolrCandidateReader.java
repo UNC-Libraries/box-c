@@ -10,6 +10,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.time.Duration;
 import java.util.Base64;
 import java.util.TreeSet;
@@ -39,7 +40,7 @@ public class SolrCandidateReader {
     }
 
     /**
-     * Cursor-paginates Solr, writing sorted unique internal-binary candidates and rejected values.
+     * Cursor-paginates Solr, writing sorted unique internal-binary candidates and malformed or unknown values.
      *
      * @param baseUrl URL of the access core.
      * @param query Solr query to execute.
@@ -53,26 +54,21 @@ public class SolrCandidateReader {
      * @throws IOException if Solr or local files cannot be read or written.
      * @throws InterruptedException if the request thread is interrupted.
      */
-    public ScanResult readCandidates(String baseUrl, String query, int pageSize, Integer maximumDocuments, String username,
-            String password, Path output, Path exceptions) throws IOException, InterruptedException {
+    public ScanResult readCandidates(String baseUrl, String query, int pageSize, Integer maximumDocuments,
+                                     String username, String password, Path output, Path exceptions)
+            throws IOException, InterruptedException {
         Path temporary = Files.createTempFile(output.getParent(), "solr-", ".tmp");
         String cursor = "*";
         int documentCount = 0;
         boolean complete = false;
         try (BufferedWriter writer = Files.newBufferedWriter(temporary, StandardCharsets.UTF_8);
                 BufferedWriter errorWriter = Files.newBufferedWriter(exceptions, StandardCharsets.UTF_8,
-                        java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
+                        StandardOpenOption.CREATE, StandardOpenOption.APPEND)) {
             while (!complete && (maximumDocuments == null || documentCount < maximumDocuments)) {
                 int rows = maximumDocuments == null ? pageSize : Math.min(pageSize, maximumDocuments - documentCount);
                 URI requestUri = URI.create(selectUrl(baseUrl, query, rows, cursor));
-                HttpRequest.Builder request = HttpRequest.newBuilder(requestUri)
-                        .timeout(Duration.ofSeconds(60)).GET();
-                if (username != null) {
-                    String value = username + ":" + (password == null ? "" : password);
-                    request.header("Authorization", "Basic " + Base64.getEncoder()
-                            .encodeToString(value.getBytes(StandardCharsets.UTF_8)));
-                }
-                HttpResponse<String> response = client.send(request.build(), HttpResponse.BodyHandlers.ofString());
+                HttpRequest request = buildRequest(requestUri, username, password);
+                HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
                 if (response.statusCode() < 200 || response.statusCode() >= 300) {
                     throw new IOException("Solr returned HTTP " + response.statusCode());
                 }
@@ -91,21 +87,32 @@ public class SolrCandidateReader {
         return new ScanResult(documentCount, "*", cursor);
     }
 
+    private HttpRequest buildRequest(URI requestUri, String username, String password) {
+        HttpRequest.Builder request = HttpRequest.newBuilder(requestUri)
+                .timeout(Duration.ofSeconds(60)).GET();
+        if (username != null) {
+            String value = username + ":" + (password == null ? "" : password);
+            request.header("Authorization", "Basic " + Base64.getEncoder()
+                    .encodeToString(value.getBytes(StandardCharsets.UTF_8)));
+        }
+        return request.build();
+    }
+
     private void emitCandidates(JsonNode document, BufferedWriter writer, BufferedWriter errors) throws IOException {
         String id = document.path("id").asText(null);
         if (id == null) {
-            writeError(errors, "solr", "", "", "missing document id");
+            writeError(errors, "", "", "missing document id");
             return;
         }
         try {
             java.util.UUID.fromString(id);
         } catch (IllegalArgumentException e) {
-            writeError(errors, "solr", id, "", "invalid document UUID");
+            writeError(errors, id, "", "invalid document UUID");
             return;
         }
         JsonNode datastreams = document.path("datastream");
         if (!datastreams.isArray()) {
-            writeError(errors, "solr", id, "", "missing datastream field");
+            writeError(errors, id, "", "missing datastream field");
             return;
         }
         // TreeSet stores the candidates in sorted order and unique
@@ -114,19 +121,16 @@ public class SolrCandidateReader {
             String raw = value.asText();
             int separator = raw.indexOf('|');
             if (separator <= 0) {
-                writeError(errors, "solr", id, raw, "malformed datastream value");
+                writeError(errors, id, raw, "malformed datastream value");
                 continue;
             }
             String datastreamId = raw.substring(0, separator);
             DatastreamType type = DatastreamType.getByIdentifier(datastreamId);
             if (type == null) {
-                writeError(errors, "solr", id, datastreamId, "unknown datastream");
-            } else if (type.getStoragePolicy() != StoragePolicy.INTERNAL || type.getContainer() == null
-                    || type.getContainer().isBlank()) {
-                writeError(errors, "solr", id, datastreamId, "not an internal datastream with a container");
-            } else {
+                writeError(errors, id, datastreamId, "unknown datastream");
+            } else if (type.getStoragePolicy() == StoragePolicy.INTERNAL) {
                 LogicalBinaryIdentifier identifier = new LogicalBinaryIdentifier(id, type.getContainer(), datastreamId);
-                candidates.add(identifier.toKey() + "\t" + id + "\t" + datastreamId);
+                candidates.add(identifier.toKey());
             }
         }
         for (String candidate : candidates) {
@@ -145,9 +149,9 @@ public class SolrCandidateReader {
         return URLEncoder.encode(value, StandardCharsets.UTF_8);
     }
 
-    private static void writeError(BufferedWriter writer, String source, String id, String datastream, String reason)
+    private static void writeError(BufferedWriter writer, String id, String datastream, String reason)
             throws IOException {
-        writer.write(source + "\t" + LongleafExportReader.clean(id) + "\t" + LongleafExportReader.clean(datastream)
+        writer.write("solr" + "\t" + LongleafExportReader.clean(id) + "\t" + LongleafExportReader.clean(datastream)
                 + "\t" + LongleafExportReader.clean(reason));
         writer.newLine();
     }

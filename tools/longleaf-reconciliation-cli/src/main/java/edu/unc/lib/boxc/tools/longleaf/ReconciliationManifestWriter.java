@@ -23,8 +23,8 @@ public class ReconciliationManifestWriter {
     /**
      * Writes candidates that are absent from the normalized Longleaf inventory.
      *
-     * @param registered sorted normalized Longleaf keys.
-     * @param candidates sorted Solr candidate records.
+     * @param registered Path to file containing sorted normalized Longleaf keys.
+     * @param candidates Path to file containing sorted Solr candidate keys.
      * @param fedoraBaseUri Fedora base URI used to construct candidate URIs.
      * @param output destination for unregistered candidate records.
      * @throws IOException if an inventory or manifest cannot be read or written.
@@ -37,16 +37,16 @@ public class ReconciliationManifestWriter {
                 BufferedWriter writer = Files.newBufferedWriter(temporary, StandardCharsets.UTF_8)) {
             String registeredKey = registeredReader.readLine();
             String candidate;
+            // Looping through solr candidates to see if longleaf already has them registered
             while ((candidate = candidateReader.readLine()) != null) {
-                String key = firstColumn(candidate);
-                while (registeredKey != null && registeredKey.compareTo(key) < 0) {
+                // Keep reading through registered files until we find one that matches a candidate, or is after
+                while (registeredKey != null && registeredKey.compareTo(candidate) < 0) {
                     registeredKey = registeredReader.readLine();
                 }
-                if (!key.equals(registeredKey)) {
-                    String[] parts = candidate.split("\t", -1);
-                    LogicalBinaryIdentifier identifier = LogicalBinaryIdentifier.parseKey(key);
-                    writer.write(key + "\t" + parts[1] + "\t" + parts[2] + "\t"
-                            + identifier.toFedoraUri(fedoraBaseUri));
+                // Solr candidate was not found in longleaf, so it potentially needs to be registered
+                if (!candidate.equals(registeredKey)) {
+                    LogicalBinaryIdentifier identifier = LogicalBinaryIdentifier.parseKey(candidate);
+                    writer.write(candidate + "\t" + identifier.toFedoraUri(fedoraBaseUri));
                     writer.newLine();
                 }
             }
@@ -134,8 +134,4 @@ public class ReconciliationManifestWriter {
         }
     }
 
-    private static String firstColumn(String value) {
-        int separator = value.indexOf('\t');
-        return separator == -1 ? value : value.substring(0, separator);
-    }
 }

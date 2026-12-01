@@ -97,6 +97,7 @@ final class ManifestFiles {
                         previous = item.line;
                     }
                     String next = item.reader.readLine();
+                    // Re-add chunk reader to the queue if it has more data. Queue is sorted by next line per reader
                     if (next != null) {
                         chunkReaderQueue.add(new ChunkLineReader(item.reader, next));
                     }

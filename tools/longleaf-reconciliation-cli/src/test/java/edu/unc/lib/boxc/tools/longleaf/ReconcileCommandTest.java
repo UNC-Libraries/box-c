@@ -66,12 +66,11 @@ public class ReconcileCommandTest {
                 "--fcrepo-base-uri", baseUrl() + "/rest", "--output", directory.toString());
 
         assertEquals(0, result);
-        assertEquals(List.of(ID + "/datafs/original_file\t" + ID + "\toriginal_file",
-                ID + "/datafs/techmd_fits\t" + ID + "\ttechmd_fits"),
+        assertEquals(List.of(ID + "/datafs/original_file", ID + "/datafs/techmd_fits"),
                 Files.readAllLines(directory.resolve("solr-candidates.txt"), StandardCharsets.UTF_8));
         assertEquals(List.of(baseUrl() + "/rest/content/00/00/00/ad/" + ID + "/datafs/techmd_fits"),
                 Files.readAllLines(directory.resolve("registration-input.txt"), StandardCharsets.UTF_8));
-        assertEquals(1, Files.readAllLines(directory.resolve("rejected.tsv"), StandardCharsets.UTF_8).size());
+        assertEquals(List.of(), Files.readAllLines(directory.resolve("rejected.tsv"), StandardCharsets.UTF_8));
     }
 
     private void startServer() throws IOException {

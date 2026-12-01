@@ -42,8 +42,6 @@ public class ReconcileCommand implements Callable<Integer> {
     private String fcrepoUsername;
     @Option(names = "--fcrepo-password")
     private String fcrepoPassword;
-    @Option(names = "--fcrepo-timeout-seconds")
-    private Integer fcrepoTimeoutSeconds;
     @Option(names = "--fcrepo-retry-count")
     private Integer fcrepoRetryCount;
     @Option(names = "--max-concurrent-requests")
@@ -74,10 +72,9 @@ public class ReconcileCommand implements Callable<Integer> {
         int pageSize = integer("solr.pageSize", solrPageSize, 500);
         Integer limit = integerOrNull("solr.maxDocuments", maxSolrDocuments);
         int concurrency = integer("fcrepo.maxConcurrentRequests", maxConcurrentRequests, 10);
-        int timeoutSeconds = integer("fcrepo.timeoutSeconds", fcrepoTimeoutSeconds, 30);
         int retryCount = integer("fcrepo.retryCount", fcrepoRetryCount, 0);
-        if (pageSize < 1 || concurrency < 1 || timeoutSeconds < 1 || retryCount < 0 || (limit != null && limit < 1)) {
-            throw new IllegalArgumentException("Page size, concurrency, timeout, and document limit must be positive");
+        if (pageSize < 1 || concurrency < 1 || retryCount < 0 || (limit != null && limit < 1)) {
+            throw new IllegalArgumentException("Page size, concurrency, and document limit must be positive");
         }
 
         Path llRegisteredNormalized = resolvedOutput.resolve("longleaf-llRegisteredNormalized-normalized.txt");
@@ -115,7 +112,7 @@ public class ReconcileCommand implements Callable<Integer> {
             String fedoraUser = parent.configuration("fedora.username", fcrepoUsername, null);
             String fedoraPass = parent.configuration("fedora.password", fcrepoPassword, null);
             new FedoraBinaryValidator().validateCandidates(unregisteredCandidates, progress, concurrency, retryCount,
-                    Duration.ofSeconds(timeoutSeconds), fedoraUser, fedoraPass);
+                    fedoraUser, fedoraPass);
             new FedoraBinaryValidator().writeFinalManifests(progress, verified, validationRejected);
             manifests.writeRegistrationInput(verified, resolvedOutput.resolve("registration-input.txt"));
         }
