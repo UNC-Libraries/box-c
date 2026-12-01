@@ -161,6 +161,7 @@
         <module>services-camel-app</module>
         <module>spoof</module>
         <module>tools/amq-utils-cli</module>
+        <module>tools/longleaf-reconciliation-cli</module>
         <module>web-access-app</module>
         <module>web-admin-app</module>
         <module>web-common</module>
