@@ -24,6 +24,8 @@ public class LongleafExportReaderTest {
     public void rejectsPathsWithInvalidHashSegments() {
         assertThrows(IllegalArgumentException.class,
                 () -> reader.normalize("/storage/0/00/00/ad/" + ID + "/datafs/original_file", "/storage"));
+        assertThrows(IllegalArgumentException.class,
+                () -> reader.normalize("/storage/00/00/00/ff/" + ID + "/datafs/original_file", "/storage"));
     }
 
     @Test

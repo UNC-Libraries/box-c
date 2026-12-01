@@ -33,7 +33,7 @@ public class ReconcileCommandTest {
     @Test
     public void normalizesLongleafPathsAndBuildsFedoraUris() {
         LongleafExportReader reader = new LongleafExportReader();
-        LogicalBinaryIdentifier identifier = reader.normalize("/storage/aa/bb/cc/dd/" + ID
+        LogicalBinaryIdentifier identifier = reader.normalize("/storage/00/00/00/ad/" + ID
                 + "/datafs/original_file", "/storage");
         assertEquals(ID + "/datafs/original_file", identifier.toKey());
         assertEquals("https://fedora.example/rest/content/00/00/00/ad/" + ID + "/datafs/original_file",

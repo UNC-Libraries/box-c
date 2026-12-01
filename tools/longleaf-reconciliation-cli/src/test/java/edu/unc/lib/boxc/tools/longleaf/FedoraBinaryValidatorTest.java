@@ -2,6 +2,7 @@ package edu.unc.lib.boxc.tools.longleaf;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
@@ -57,6 +58,22 @@ public class FedoraBinaryValidatorTest {
     }
 
     @Test
+    public void stopsValidationWhenFedoraReturnsUnauthorized() throws Exception {
+        startServer();
+        Path directory = Files.createTempDirectory("fedora-validator-");
+        Path candidates = directory.resolve("unregistered-candidates.tsv");
+        Path progress = directory.resolve("validation-progress.tsv");
+        Files.writeString(candidates, REJECTED_KEY + "\t" + baseUrl() + "/unauthorized\n"
+                + PENDING_KEY + "\t" + baseUrl() + "/pending\n", StandardCharsets.UTF_8);
+
+        assertThrows(IOException.class,
+                () -> new FedoraBinaryValidator().validateCandidates(candidates, progress, 1, 0, null, null));
+
+        assertEquals(1, requestCount.get());
+        assertEquals(List.of(), Files.readAllLines(progress, StandardCharsets.UTF_8));
+    }
+
+    @Test
     public void skipsCompletedCandidatesWhenResumingValidation() throws Exception {
         startServer();
         Path directory = Files.createTempDirectory("fedora-validator-");
@@ -92,6 +109,8 @@ public class FedoraBinaryValidatorTest {
         if (exchange.getRequestURI().getPath().equals("/pending")) {
             exchange.getResponseHeaders().set("Content-Location", "file:/storage/pending");
             exchange.sendResponseHeaders(200, -1);
+        } else if (exchange.getRequestURI().getPath().equals("/unauthorized")) {
+            exchange.sendResponseHeaders(401, -1);
         } else {
             exchange.sendResponseHeaders(404, -1);
         }

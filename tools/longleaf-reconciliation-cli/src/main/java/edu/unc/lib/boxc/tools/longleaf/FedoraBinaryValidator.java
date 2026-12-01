@@ -96,7 +96,7 @@ public class FedoraBinaryValidator {
         try {
             future.get();
         } catch (ExecutionException e) {
-            throw new IOException("Fedora validation progress write failed", e.getCause());
+            throw new IOException("Fedora validation failed", e.getCause());
         }
     }
 
@@ -156,6 +156,9 @@ public class FedoraBinaryValidator {
             try {
                 HttpRequest request = buildRequest(uri, username, password);
                 HttpResponse<Void> response = client.send(request, HttpResponse.BodyHandlers.discarding());
+                if (response.statusCode() == 401) {
+                    throw new AuthenticationException();
+                }
                 if (response.statusCode() >= 500 && attempt < retryCount) {
                     continue;
                 }
@@ -169,6 +172,8 @@ public class FedoraBinaryValidator {
                     result = "rejected\t" + key + "\t" + uri + "\t" + reason;
                 }
                 break;
+            } catch (AuthenticationException e) {
+                throw e;
             } catch (Exception e) {
                 if (attempt < retryCount) {
                     continue;
@@ -207,6 +212,12 @@ public class FedoraBinaryValidator {
             return "file".equalsIgnoreCase(URI.create(value).getScheme());
         } catch (IllegalArgumentException e) {
             return false;
+        }
+    }
+
+    private static class AuthenticationException extends RuntimeException {
+        private AuthenticationException() {
+            super("Fedora authentication failed with HTTP 401");
         }
     }
 }

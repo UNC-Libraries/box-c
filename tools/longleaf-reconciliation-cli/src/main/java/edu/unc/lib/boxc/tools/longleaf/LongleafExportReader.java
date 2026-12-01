@@ -35,7 +35,8 @@ public class LongleafExportReader {
                 try {
                     String key = normalize(line, root).toKey();
                     if (previousKey != null && key.compareTo(previousKey) <= 0) {
-                        throw new IOException("Longleaf export must contain unique file paths ordered by file_path ASC");
+                        throw new IOException("Longleaf export must contain unique file paths ordered" +
+                                " by file_path ASC, found duplicate key: " + key + " previous key: " + previousKey);
                     }
                     writer.write(key);
                     writer.newLine();
@@ -57,15 +58,17 @@ public class LongleafExportReader {
         if (parts.length != 7) {
             throw new IllegalArgumentException("expected four hash segments, UUID, container, and datastream: " + path);
         }
-        for (int index = 0; index < 4; index++) {
-            if (parts[index].length() != 2) {
-                throw new IllegalArgumentException("invalid UUID hash segment: " + path);
-            }
-        }
+        String uuid;
         try {
-            UUID.fromString(parts[4]);
+            uuid = UUID.fromString(parts[4]).toString();
         } catch (IllegalArgumentException e) {
             throw new IllegalArgumentException("invalid UUID: " + path);
+        }
+        String uuidHash = uuid.replace("-", "");
+        for (int index = 0; index < 4; index++) {
+            if (!parts[index].equals(uuidHash.substring(index * 2, index * 2 + 2))) {
+                throw new IllegalArgumentException("UUID hash segments do not match UUID: " + path);
+            }
         }
         return new LogicalBinaryIdentifier(parts[4], parts[5], parts[6]);
     }

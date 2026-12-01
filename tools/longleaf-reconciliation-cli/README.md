@@ -53,10 +53,10 @@ Use `--skip-fedora-validation` only to review unregistered candidates. It does n
 
 ## Prepare Longleaf Export
 
-Export paths in ascending `file_path` order. This order is required: it matches the normalized logical-key order used for the merge join, and `file_path` is the table's primary key.
+Export paths in ascending bytewise `file_path` order. This order is required: it matches the normalized logical-key order used for the merge join, and `file_path` is the table's primary key. Use PostgreSQL's `C` collation so punctuation, including a leading `.`, is ordered consistently with the CLI.
 
 ```sql
-select file_path from preserve_service_times order by file_path ASC;
+select file_path from preserve_service_times where storage_location = 'bxc_primary_storage' order by file_path collate "C" ASC;
 ```
 
 ## Configuration File
