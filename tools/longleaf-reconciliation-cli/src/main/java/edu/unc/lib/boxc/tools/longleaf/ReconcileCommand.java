@@ -109,8 +109,8 @@ public class ReconcileCommand implements Callable<Integer> {
         Path verified = resolvedOutput.resolve("verified.tsv");
         Path validationRejected = resolvedOutput.resolve("validation-rejected.tsv");
         if (!skipFedoraValidation) {
-            String fedoraUser = parent.configuration("fedora.username", fcrepoUsername, null);
-            String fedoraPass = parent.configuration("fedora.password", fcrepoPassword, null);
+            String fedoraUser = parent.configuration("fcrepo.username", fcrepoUsername, null);
+            String fedoraPass = parent.configuration("fcrepo.password", fcrepoPassword, null);
             new FedoraBinaryValidator().validateCandidates(unregisteredCandidates, progress, concurrency, retryCount,
                     fedoraUser, fedoraPass);
             new FedoraBinaryValidator().writeFinalManifests(progress, verified, validationRejected);

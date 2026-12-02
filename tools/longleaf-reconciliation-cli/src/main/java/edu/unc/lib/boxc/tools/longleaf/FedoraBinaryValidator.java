@@ -157,7 +157,7 @@ public class FedoraBinaryValidator {
                 HttpRequest request = buildRequest(uri, username, password);
                 HttpResponse<Void> response = client.send(request, HttpResponse.BodyHandlers.discarding());
                 if (response.statusCode() == 401) {
-                    throw new AuthenticationException();
+                    throw new AuthenticationException(uri, username);
                 }
                 if (response.statusCode() >= 500 && attempt < retryCount) {
                     continue;
@@ -216,8 +216,8 @@ public class FedoraBinaryValidator {
     }
 
     private static class AuthenticationException extends RuntimeException {
-        private AuthenticationException() {
-            super("Fedora authentication failed with HTTP 401");
+        private AuthenticationException(String uri, String username) {
+            super("Fedora authentication failed with HTTP 401 to " + uri + " for user " + username);
         }
     }
 }
