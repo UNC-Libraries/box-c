@@ -67,7 +67,7 @@ public class ReconcileCommandTest {
                 "--fcrepo-base-uri", baseUrl() + "/rest", "--output", directory.toString());
 
         assertEquals(0, result);
-        assertEquals(List.of(ID + "/datafs/original_file", ID + "/datafs/techmd_fits"),
+        assertEquals(List.of(ID + "/datafs/techmd_fits"),
                 Files.readAllLines(directory.resolve("solr-candidates.txt"), StandardCharsets.UTF_8));
         assertEquals(List.of(baseUrl() + "/rest/content/00/00/00/ad/" + ID + "/datafs/techmd_fits"),
                 Files.readAllLines(directory.resolve("registration-input.txt"), StandardCharsets.UTF_8));
@@ -114,7 +114,8 @@ public class ReconcileCommandTest {
             String query = exchange.getRequestURI().getQuery();
             String docs;
             if (query.contains("cursorMark=*")) {
-                docs = "[{\"id\":\"" + ID + "\",\"datastream\":[\"techmd_fits|x\",\"original_file|x\",\"jp2|x\"]}]";
+                docs = "[{\"id\":\"" + ID + "\",\"datastream\":[\"techmd_fits|x|x|x|x|x||\","
+                        + "\"original_file|x|x|x|x|x|19f02d58-7bb8-4b9d-b79b-953d77460da9|\",\"jp2|x\"]}]";
             } else if (query.contains("cursorMark=next")) {
                 docs = "[]";
             } else {

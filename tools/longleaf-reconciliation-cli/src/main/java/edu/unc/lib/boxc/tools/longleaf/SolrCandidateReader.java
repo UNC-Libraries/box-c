@@ -124,7 +124,11 @@ public class SolrCandidateReader {
                 writeError(errors, id, raw, "malformed datastream value");
                 continue;
             }
-            String datastreamId = raw.substring(0, separator);
+            String[] fields = raw.split("\\|", -1);
+            if (fields.length > 6 && !fields[6].isBlank() && !fields[6].equals(id)) {
+                continue;
+            }
+            String datastreamId = fields[0];
             DatastreamType type = DatastreamType.getByIdentifier(datastreamId);
             if (type == null) {
                 writeError(errors, id, datastreamId, "unknown datastream");
