@@ -94,6 +94,26 @@ public class FedoraBinaryValidatorTest {
                 Files.readAllLines(progress, StandardCharsets.UTF_8));
     }
 
+    @Test
+    public void revalidatesCandidatesWithIncompleteProgressRecords() throws Exception {
+        startServer();
+        Path directory = Files.createTempDirectory("fedora-validator-");
+        Path candidates = directory.resolve("unregistered-candidates.tsv");
+        Path progress = directory.resolve("validation-progress.tsv");
+        String pendingUri = baseUrl() + "/pending";
+        Files.writeString(candidates, PENDING_KEY + "\t" + pendingUri + "\n", StandardCharsets.UTF_8);
+        Files.writeString(progress, "verified\t" + PENDING_KEY + "\n", StandardCharsets.UTF_8);
+
+        FedoraBinaryValidator validator = new FedoraBinaryValidator();
+        validator.validateCandidates(candidates, progress, 1, 0, null, null);
+        validator.writeFinalManifests(progress, directory.resolve("verified.tsv"),
+                directory.resolve("validation-rejected.tsv"));
+
+        assertEquals(1, requestCount.get());
+        assertEquals(List.of(PENDING_KEY + "\t" + pendingUri + "\tfile:/storage/pending"),
+                Files.readAllLines(directory.resolve("verified.tsv"), StandardCharsets.UTF_8));
+    }
+
     private void startServer() throws IOException {
         server = HttpServer.create(new InetSocketAddress(0), 0);
         server.createContext("/", this::respond);

@@ -127,10 +127,14 @@ public class FedoraBinaryValidator {
                 try (BufferedReader reader = Files.newBufferedReader(progress, StandardCharsets.UTF_8)) {
                     String line;
                     while ((line = reader.readLine()) != null) {
-                        if (line.startsWith("verified\t")) {
+                        String[] parts = line.split("\t", -1);
+                        if (!isCompleteProgressRecord(parts)) {
+                            continue;
+                        }
+                        if ("verified".equals(parts[0])) {
                             verifiedWriter.write(line.substring("verified\t".length()));
                             verifiedWriter.newLine();
-                        } else if (line.startsWith("rejected\t")) {
+                        } else {
                             rejectedWriter.write(line.substring("rejected\t".length()));
                             rejectedWriter.newLine();
                         }
@@ -151,12 +155,17 @@ public class FedoraBinaryValidator {
             String line;
             while ((line = reader.readLine()) != null) {
                 String[] parts = line.split("\t", -1);
-                if (parts.length >= 2 && ("verified".equals(parts[0]) || "rejected".equals(parts[0]))) {
+                if (isCompleteProgressRecord(parts)) {
                     keys.add(parts[1]);
                 }
             }
         }
         return keys;
+    }
+
+    private static boolean isCompleteProgressRecord(String[] parts) {
+        return parts.length >= 4 && ("verified".equals(parts[0]) || "rejected".equals(parts[0]))
+                && !parts[1].isBlank() && !parts[2].isBlank() && !parts[3].isBlank();
     }
 
     private void validateOne(String key, String uri, int retryCount, String username, String password,
