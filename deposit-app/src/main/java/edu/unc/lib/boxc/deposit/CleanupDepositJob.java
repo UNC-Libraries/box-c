@@ -81,6 +81,10 @@ public class CleanupDepositJob extends AbstractDepositJob {
         // delete files identified for cleanup
         deleteCleanupFiles(m);
 
+        // Release the read transaction before deleting the model. Compaction needs all readers
+        // to finish before it can acquire TDB's exclusive lock.
+        depositModelManager.end();
+
         // destroy the Jena model for this deposit
         destroyModel();
 

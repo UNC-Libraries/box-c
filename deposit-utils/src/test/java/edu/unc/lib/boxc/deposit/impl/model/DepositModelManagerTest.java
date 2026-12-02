@@ -11,10 +11,14 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -280,6 +284,104 @@ public class DepositModelManagerTest {
             assertTrue(containsTriple(readModel), "Data should still be present after compaction");
             diskManager.end();
         }
+    }
+
+    /**
+     * Ensures compaction waiting for TDB access does not block model removal
+     * on DepositModelManager's Java monitor. Previously compaction held that monitor
+     * due to calling a synchronized method while waiting for open read transactions.
+     * A cleanup job held one of those read transactions and then blocked entering
+     * removeModel(), where it would release and replace that transaction with a
+     * write transaction. Neither operation could progress.
+     */
+    @Test
+    void testCompactionDoesNotBlockModelRemovalMonitor() throws Exception {
+        // Coordinate the test so compaction starts only after the reader has an open transaction,
+        // then keep that transaction open until both competing operations are waiting.
+        CountDownLatch readerStarted = new CountDownLatch(1);
+        CountDownLatch releaseReader = new CountDownLatch(1);
+        AtomicReference<Throwable> failure = new AtomicReference<>();
+
+        try (DepositModelManager diskManager = new DepositModelManager(tmpFolder)) {
+            // Persist data so this uses a real on-disk TDB database that has work to compact.
+            Model writeModel = diskManager.getWriteModel(depositPid);
+            addTriple(writeModel);
+            diskManager.commit();
+
+            Thread reader = new Thread(() -> {
+                try {
+                    // Hold a TDB read transaction so compaction must wait for exclusive access.
+                    diskManager.getReadModel(depositPid);
+                    // Tell the main test thread that compaction can now be started safely.
+                    readerStarted.countDown();
+                    // Do not release the read lock until the compactor and remover are both waiting.
+                    releaseReader.await();
+                    diskManager.end();
+                } catch (Throwable e) {
+                    failure.compareAndSet(null, e);
+                }
+            });
+            reader.start();
+            assertTrue(readerStarted.await(5, TimeUnit.SECONDS));
+
+            // Start the compaction request in the background
+            Thread compactor = new Thread(() -> {
+                try {
+                    diskManager.compactDataset();
+                } catch (Throwable e) {
+                    failure.compareAndSet(null, e);
+                }
+            });
+            compactor.start();
+            // Prep another thread to try to remove a model from jena in the background, but don't start it immediately
+            Thread remover = new Thread(() -> {
+                try {
+                    diskManager.removeModel(deposit2Pid);
+                } catch (Throwable e) {
+                    failure.compareAndSet(null, e);
+                }
+            });
+            try {
+                // Confirm compaction is waiting inside TDB before attempting model removal.
+                assertTrue(waitForStackFrame(compactor, "DatabaseOps", "compaction"));
+                remover.start();
+                // The removal must reach TDB's lock; it used to block on compactDataset's monitor instead.
+                assertTrue(waitForState(remover, Thread.State.WAITING),
+                        "Model removal should wait for TDB, not block on the compaction monitor");
+            } finally {
+                // Let compaction obtain exclusivity and ensure every test thread terminates.
+                releaseReader.countDown();
+                reader.join(5000);
+                compactor.join(5000);
+                remover.join(5000);
+            }
+            assertFalse(reader.isAlive());
+            assertFalse(compactor.isAlive());
+            assertFalse(remover.isAlive());
+            assertNull(failure.get());
+        }
+    }
+
+    private boolean waitForStackFrame(Thread thread, String className, String methodName) throws InterruptedException {
+        for (int i = 0; i < 500; i++) {
+            for (StackTraceElement frame : thread.getStackTrace()) {
+                if (frame.getClassName().contains(className) && frame.getMethodName().equals(methodName)) {
+                    return true;
+                }
+            }
+            Thread.sleep(10);
+        }
+        return false;
+    }
+
+    private boolean waitForState(Thread thread, Thread.State expectedState) throws InterruptedException {
+        for (int i = 0; i < 500; i++) {
+            if (thread.getState() == expectedState) {
+                return true;
+            }
+            Thread.sleep(10);
+        }
+        return false;
     }
 
     private java.io.File[] listDataDirs(Path basePath) {
