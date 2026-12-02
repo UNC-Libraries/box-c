@@ -11,6 +11,8 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Produces the merge result and stable handoff files.
@@ -18,6 +20,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
  * @author bbpennel
  */
 public class ReconciliationManifestWriter {
+    private static final Logger log = LoggerFactory.getLogger(ReconciliationManifestWriter.class);
     private final ObjectMapper mapper = new ObjectMapper();
 
     /**
@@ -31,6 +34,8 @@ public class ReconciliationManifestWriter {
      */
     public void writeUnregisteredCandidates(Path registered, Path candidates, String fedoraBaseUri, Path output)
             throws IOException {
+        int unregisterdCount = 0;
+        int candidateCount = 0;
         Path temporary = Files.createTempFile(output.getParent(), "unregistered-candidates-", ".tmp");
         try (BufferedReader registeredReader = Files.newBufferedReader(registered, StandardCharsets.UTF_8);
                 BufferedReader candidateReader = Files.newBufferedReader(candidates, StandardCharsets.UTF_8);
@@ -39,6 +44,7 @@ public class ReconciliationManifestWriter {
             String candidate;
             // Looping through solr candidates to see if longleaf already has them registered
             while ((candidate = candidateReader.readLine()) != null) {
+                candidateCount++;
                 // Keep reading through registered files until we find one that matches a candidate, or is after
                 while (registeredKey != null && registeredKey.compareTo(candidate) < 0) {
                     registeredKey = registeredReader.readLine();
@@ -48,10 +54,13 @@ public class ReconciliationManifestWriter {
                     LogicalBinaryIdentifier identifier = LogicalBinaryIdentifier.parseKey(candidate);
                     writer.write(candidate + "\t" + identifier.toFedoraUri(fedoraBaseUri));
                     writer.newLine();
+                    unregisterdCount++;
                 }
             }
         }
         ManifestFiles.moveIntoPlace(temporary, output);
+        log.info("Wrote {} unregistered candidates from original set of {} candidates",
+                unregisterdCount, candidateCount);
     }
 
     /**

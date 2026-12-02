@@ -20,6 +20,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 import edu.unc.lib.boxc.model.api.DatastreamType;
 import edu.unc.lib.boxc.model.api.StoragePolicy;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Reads current content documents from Solr using cursor pagination.
@@ -27,6 +29,7 @@ import edu.unc.lib.boxc.model.api.StoragePolicy;
  * @author bbpennel
  */
 public class SolrCandidateReader {
+    private static final Logger log = LoggerFactory.getLogger(SolrCandidateReader.class);
     private final HttpClient client;
     private final ObjectMapper mapper;
 
@@ -74,6 +77,8 @@ public class SolrCandidateReader {
                 }
                 JsonNode responseJson = mapper.readTree(response.body());
                 JsonNode documents = responseJson.path("response").path("docs");
+                JsonNode qtimeNode = responseJson.path("responseHeader").path("QTime");
+                log.info("Reading solr result page starting at {} which loaded in {}", documentCount, qtimeNode.asInt());
                 for (JsonNode document : documents) {
                     documentCount++;
                     emitCandidates(document, writer, errorWriter);

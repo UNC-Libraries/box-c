@@ -1,5 +1,8 @@
 package edu.unc.lib.boxc.tools.longleaf;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.io.BufferedReader;
 import java.io.BufferedWriter;
 import java.io.IOException;
@@ -20,6 +23,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Validates unregistered candidates against Fedora and persists per-candidate progress.
@@ -27,8 +31,10 @@ import java.util.concurrent.TimeUnit;
  * @author bbpennel
  */
 public class FedoraBinaryValidator {
+    private static final Logger log = LoggerFactory.getLogger(FedoraBinaryValidator.class);
     private final HttpClient client;
     private final static Duration TIMEOUT = Duration.ofSeconds(60);
+    private final static int LOG_RATE = 1000;
 
     public FedoraBinaryValidator() {
         this(HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build());
@@ -57,6 +63,7 @@ public class FedoraBinaryValidator {
         ExecutorService workers = Executors.newFixedThreadPool(concurrency);
         ExecutorCompletionService<Void> completedTasks = new ExecutorCompletionService<>(workers);
         int inFlight = 0;
+        AtomicInteger submitted = new AtomicInteger(0);
         try (BufferedWriter writer = Files.newBufferedWriter(progress, StandardCharsets.UTF_8,
                 StandardOpenOption.CREATE, StandardOpenOption.APPEND)) {
             // Read through the list of candidates and concurrently look them up in fedora
@@ -70,6 +77,9 @@ public class FedoraBinaryValidator {
                     // Submit task to look up fedora object
                     completedTasks.submit(() -> {
                         validateOne(parts[0], parts[1], retryCount, username, password, writer);
+                        if (submitted.incrementAndGet() % LOG_RATE == 0) {
+                            log.info("Validated {} candidates", submitted.get());
+                        }
                         return null;
                     });
                     inFlight++;

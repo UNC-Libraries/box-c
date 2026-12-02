@@ -10,6 +10,8 @@ import java.util.concurrent.Callable;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
 import picocli.CommandLine.ParentCommand;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * Executes the staged Longleaf reconciliation workflow.
@@ -19,6 +21,8 @@ import picocli.CommandLine.ParentCommand;
 @Command(name = "reconcile", mixinStandardHelpOptions = true,
         description = "Find indexed internal binaries absent from a Longleaf export.")
 public class ReconcileCommand implements Callable<Integer> {
+    private static final Logger log = LoggerFactory.getLogger(ReconcileCommand.class);
+
     @ParentCommand
     private LongleafReconciliationCli parent;
 
@@ -84,11 +88,15 @@ public class ReconcileCommand implements Callable<Integer> {
         String solrCursor = "unavailable";
         // Stage 1 normalization of longleaf paths if not already complete
         if (!Files.exists(llRegisteredNormalized)) {
+            log.info("Stage 1/5: Normalizing Longleaf export");
             new LongleafExportReader().readInventory(resolvedExport, resolvedStorageRoot,
                     llRegisteredNormalized, inputExceptions);
+        } else {
+            log.info("Stage 1/5: Reusing normalized Longleaf export");
         }
         // Stage 2 find fedora binaries known to solr if not previously completed
         if (!Files.exists(solrCandidates)) {
+            log.info("Stage 2/5: Reading Solr candidates");
             if (!Files.exists(inputExceptions)) {
                 Files.writeString(inputExceptions, "");
             }
@@ -97,11 +105,16 @@ public class ReconcileCommand implements Callable<Integer> {
             SolrCandidateReader.ScanResult scan = new SolrCandidateReader().readCandidates(
                     resolvedSolrUrl, query, pageSize, limit, solrUser, solrPass, solrCandidates, inputExceptions);
             solrCursor = scan.initialCursor() + "\t" + scan.completionCursor();
+        } else {
+            log.info("Stage 2/5: Reusing Solr candidates");
         }
         // Stage 3 compare solr versus longleaf files to identify unregistered candidates, if not previously completed
         ReconciliationManifestWriter manifests = new ReconciliationManifestWriter();
         if (!Files.exists(unregisteredCandidates)) {
+            log.info("Stage 3/5: Identifying unregistered candidates");
             manifests.writeUnregisteredCandidates(llRegisteredNormalized, solrCandidates, resolvedFedoraBase, unregisteredCandidates);
+        } else {
+            log.info("Stage 3/5: Reusing unregistered candidates");
         }
 
         // Stage 4 check for candidates in fedora to make sure they exist
@@ -109,13 +122,17 @@ public class ReconcileCommand implements Callable<Integer> {
         Path verified = resolvedOutput.resolve("verified.tsv");
         Path validationRejected = resolvedOutput.resolve("validation-rejected.tsv");
         if (!skipFedoraValidation) {
+            log.info("Stage 4/5: Validating candidates in Fedora");
             String fedoraUser = parent.configuration("fcrepo.username", fcrepoUsername, null);
             String fedoraPass = parent.configuration("fcrepo.password", fcrepoPassword, null);
             new FedoraBinaryValidator().validateCandidates(unregisteredCandidates, progress, concurrency, retryCount,
                     fedoraUser, fedoraPass);
             new FedoraBinaryValidator().writeFinalManifests(progress, verified, validationRejected);
             manifests.writeRegistrationInput(verified, resolvedOutput.resolve("registration-input.txt"));
+        } else {
+            log.info("Stage 4/5: Skipping Fedora validation");
         }
+        log.info("Stage 5/5: Writing final manifests");
         manifests.mergeRejectedRecords(inputExceptions, validationRejected, resolvedOutput.resolve("rejected.tsv"));
         Map<String, Object> summary = new LinkedHashMap<>();
         summary.put("solrUrl", resolvedSolrUrl);
@@ -132,6 +149,7 @@ public class ReconcileCommand implements Callable<Integer> {
         summary.put("rejectedCount", ReconciliationManifestWriter.countLines(resolvedOutput.resolve("rejected.tsv")));
         summary.put("fedoraValidationSkipped", skipFedoraValidation);
         manifests.writeSummary(resolvedOutput, summary);
+        log.info("Reconciliation complete: {}", resolvedOutput);
         return 0;
     }
 
