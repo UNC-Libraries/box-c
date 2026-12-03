@@ -37,6 +37,9 @@ public class LongleafSubmitCommand implements Callable<Integer> {
     @Option(names = { "-i", "--input" }, required = true, description = "One UUID, Fedora URI, or file URI per line.")
     private Path input;
 
+    @Option(names = "--raw", description = "For registration, submit input lines directly without Fedora lookup or containment traversal.")
+    private boolean raw;
+
     @Option(names = "--fcrepo-request-base-url",
             description = "Fedora HTTP request base. Overrides fcrepo.requestBaseUrl in configuration.")
     private String fcrepoRequestBaseUrl;
@@ -63,18 +66,22 @@ public class LongleafSubmitCommand implements Callable<Integer> {
         List<String> messages;
         String destination;
         if ("register".equals(normalizedAction)) {
-            String requestBaseUrl = parent.getConfigurationValue("fcrepo.requestBaseUrl", fcrepoRequestBaseUrl,
-                    "FCREPO_REQUEST_BASE_URL", null);
-            if (requestBaseUrl == null) {
-                throw new IllegalArgumentException(
-                        "--fcrepo-request-base-url or fcrepo.requestBaseUrl is required for registration");
+            if (raw) {
+                messages = inputs;
+            } else {
+                String requestBaseUrl = parent.getConfigurationValue("fcrepo.requestBaseUrl", fcrepoRequestBaseUrl,
+                        "FCREPO_REQUEST_BASE_URL", null);
+                if (requestBaseUrl == null) {
+                    throw new IllegalArgumentException(
+                            "--fcrepo-request-base-url or fcrepo.requestBaseUrl is required for registration");
+                }
+                String baseUri = parent.getConfigurationValue("fcrepo.baseUri", fcrepoBaseUri, "FCREPO_BASE_URI",
+                        requestBaseUrl);
+                messages = new FedoraContainmentWalker(HttpClient.newHttpClient(), requestBaseUrl, baseUri,
+                        parent.getConfigurationValue("fcrepo.username", fcrepoUsername, "FCREPO_USERNAME", null),
+                        parent.getConfigurationValue("fcrepo.password", fcrepoPassword, "FCREPO_PASSWORD", null))
+                        .findRegisterableBinaries(inputs);
             }
-            String baseUri = parent.getConfigurationValue("fcrepo.baseUri", fcrepoBaseUri, "FCREPO_BASE_URI",
-                    requestBaseUrl);
-            messages = new FedoraContainmentWalker(HttpClient.newHttpClient(), requestBaseUrl, baseUri,
-                    parent.getConfigurationValue("fcrepo.username", fcrepoUsername, "FCREPO_USERNAME", null),
-                    parent.getConfigurationValue("fcrepo.password", fcrepoPassword, "FCREPO_PASSWORD", null))
-                    .findRegisterableBinaries(inputs);
             destination = REGISTER_QUEUE;
         } else if ("deregister".equals(normalizedAction)) {
             messages = inputs;

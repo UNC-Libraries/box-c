@@ -120,7 +120,7 @@ Stages 1 through 3 use temporary files and are published only after success. Exi
 After review, retain the output directory and submit a bounded copied slice of `registration-input.txt` with the separate AMQ utility:
 
 ```bash
-amq-utils longleaf-submit --action register --input reviewed-batch-001.txt --execute
+amq-utils longleaf-submit --action register --raw --input reviewed-batch-001.txt --execute
 ```
 
 Confirm the batch in Longleaf before submitting the next slice.
