@@ -483,7 +483,16 @@ public class DepositCoordinatorTest {
         queuedDeposit.put(DepositField.uuid.name(), "queued-deposit");
         queuedDeposit.put(DepositField.state.name(), DepositState.queued.name());
 
-        Set<Map<String, String>> allDeposits = Set.of(runningDeposit, quietedDeposit, queuedDeposit);
+        Map<String, String> finishedDeposit = new HashMap<>();
+        finishedDeposit.put(DepositField.uuid.name(), "finished-deposit");
+        finishedDeposit.put(DepositField.state.name(), DepositState.finished.name());
+
+        Map<String, String> failedDeposit = new HashMap<>();
+        failedDeposit.put(DepositField.uuid.name(), "failed-deposit");
+        failedDeposit.put(DepositField.state.name(), DepositState.failed.name());
+
+        Set<Map<String, String>> allDeposits = Set.of(runningDeposit, quietedDeposit, queuedDeposit,
+                finishedDeposit, failedDeposit);
         when(depositStatusFactory.getAll()).thenReturn(allDeposits);
 
         coordinator.init();
@@ -504,6 +513,11 @@ public class DepositCoordinatorTest {
         verify(activeDeposits, never()).markActive("queued-deposit");
         verify(depositStatusFactory).forceRemoveSupervisorLock("queued-deposit");
         verify(depositStatusFactory).queueDeposit("queued-deposit");
+
+        // Terminal deposits can retain a lock if the application stopped before the coordinator released it.
+        // Their delayed cleanup job must be able to send its completion operation after restart.
+        verify(depositStatusFactory).forceRemoveSupervisorLock("finished-deposit");
+        verify(depositStatusFactory).forceRemoveSupervisorLock("failed-deposit");
     }
 
     @Test
