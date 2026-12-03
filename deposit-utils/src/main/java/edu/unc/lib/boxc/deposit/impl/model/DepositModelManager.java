@@ -18,6 +18,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.Objects;
+import java.util.concurrent.locks.ReentrantLock;
 
 /**
  * Manager which provides access to a common deposit dataset used for
@@ -32,6 +33,7 @@ public class DepositModelManager implements Closeable {
     private Path tdbBasePath;
 
     private Dataset dataset;
+    private final ReentrantLock compactionLock = new ReentrantLock();
 
     /**
      * Construct a deposit model manager
@@ -150,19 +152,25 @@ public class DepositModelManager implements Closeable {
      * Compacts the TDB2 dataset, reclaiming space used by old versions of the data.
      * Old index files from before the compaction are deleted once the new files are in place.
      */
-    public synchronized void compactDataset() {
+    public void compactDataset() {
+        if (!compactionLock.tryLock()) {
+            log.warn("Skipping deposit dataset compaction because another compaction is already running");
+            return;
+        }
         log.info("Compacting deposit dataset at {}", tdbBasePath);
         long start = System.currentTimeMillis();
-        if (dataset.isInTransaction()) {
-            dataset.end();
-        }
         try {
+            if (dataset.isInTransaction()) {
+                dataset.end();
+            }
             // Passing true deletes the old database files once compaction completes successfully
             DatabaseMgr.compact(dataset.asDatasetGraph(), true);
             log.info("Finished compacting deposit dataset at {} in {}ms",
                     tdbBasePath, (System.currentTimeMillis() - start));
         } catch (Exception e) {
             throw new RepositoryException("Failed to compact deposit dataset at " + tdbBasePath, e);
+        } finally {
+            compactionLock.unlock();
         }
     }
 

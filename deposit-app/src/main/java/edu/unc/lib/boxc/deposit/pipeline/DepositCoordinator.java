@@ -203,22 +203,22 @@ public class DepositCoordinator implements MessageListener {
             LOG.debug("Scanning deposits during startup: {}", fields.get(DepositField.uuid.name()));
             DepositState depositState = DepositState.valueOf(fields.get(DepositField.state.name()));
             String depositId = fields.get(DepositField.uuid.name());
+            // A restart ends all in-flight supervisors, so every persisted lock is stale.
+            // This includes terminal deposits whose delayed cleanup jobs still need to report completion.
+            depositStatusFactory.forceRemoveSupervisorLock(depositId);
             if (DepositState.running.equals(depositState)) {
                 LOG.info("Reactivating deposit {} during startup", depositId);
-                depositStatusFactory.forceRemoveSupervisorLock(depositId);
                 activeDeposits.markActive(depositId);
             }
             if (DepositState.quieted.equals(depositState)) {
                 // Job may have been locked to a particular supervisor depend on when it was interrupted
                 LOG.info("Unquieting deposit {} during startup", depositId);
-                depositStatusFactory.forceRemoveSupervisorLock(depositId);
                 var opMessage = new DepositOperationMessage(DepositOperation.RESUME, depositId,
                         fields.get(DepositField.depositorName.name()));
                 depositResumeHandler.handleMessage(opMessage);
             }
             if (DepositState.queued.equals(depositState)) {
                 LOG.info("Restoring queued deposit {} during startup", depositId);
-                depositStatusFactory.forceRemoveSupervisorLock(depositId);
                 depositStatusFactory.queueDeposit(depositId);
             }
         }
