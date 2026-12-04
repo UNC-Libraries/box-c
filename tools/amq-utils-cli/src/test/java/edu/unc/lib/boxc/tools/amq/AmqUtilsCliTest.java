@@ -157,6 +157,25 @@ public class AmqUtilsCliTest {
     }
 
     @Test
+    public void submitsRawRegistrationUrisWithoutFedoraLookup() throws Exception {
+        Path input = Files.createTempFile("longleaf-raw", ".txt");
+        String binaryUri = "http://repository.example.test/rest/content/d8/2a/75/36/" + ROOT_ID
+                + "/datafs/original_file";
+        Files.writeString(input, binaryUri + "\n");
+
+        try {
+            CommandResult submit = execute("longleaf-submit", "--action", "register", "--raw", "--input",
+                    input.toString(), "--broker-url", BROKER_URL, "--execute");
+
+            assertEquals(0, submit.exitCode());
+            assertTrue(submit.output().contains("Sent 1 register message"));
+            assertEquals(binaryUri, receiveTextMessage("activemq:queue:longleaf.register.batch"));
+        } finally {
+            Files.deleteIfExists(input);
+        }
+    }
+
+    @Test
     public void submitsCanonicalUrisWhileFetchingThroughTunnel() throws Exception {
         Path input = Files.createTempFile("longleaf-tunnel", ".txt");
         String canonicalBaseUri = "http://repository.example.test/rest";
