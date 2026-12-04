@@ -37,8 +37,8 @@ public class LongleafSubmitCommand implements Callable<Integer> {
     @Option(names = { "-i", "--input" }, required = true, description = "One UUID, Fedora URI, or file URI per line.")
     private Path input;
 
-    @Option(names = "--raw", description = "For registration, submit input lines directly without Fedora lookup or containment traversal.")
-    private boolean raw;
+    @Option(names = "--no-lookup", description = "For registration, submit input lines directly without Fedora lookup or containment traversal.")
+    private boolean noLookup;
 
     @Option(names = "--fcrepo-request-base-url",
             description = "Fedora HTTP request base. Overrides fcrepo.requestBaseUrl in configuration.")
@@ -66,7 +66,7 @@ public class LongleafSubmitCommand implements Callable<Integer> {
         List<String> messages;
         String destination;
         if ("register".equals(normalizedAction)) {
-            if (raw) {
+            if (noLookup) {
                 messages = inputs;
             } else {
                 String requestBaseUrl = parent.getConfigurationValue("fcrepo.requestBaseUrl", fcrepoRequestBaseUrl,
