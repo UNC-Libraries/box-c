@@ -8,6 +8,7 @@
                            :canvasOptions="cloverOptions"
                            download="false"
                            high-contrast
+                           :panel-labels='{"annotations":cloverAnnotationsLabel}'
                            panel-open="false"></clover-viewer>
         </template>
         <template v-else-if="recordData.viewerType === 'pdf' && hasPermission(recordData, 'viewOriginal') && pdfFileAcceptableForDisplay">
@@ -66,6 +67,12 @@ export default {
                     scrollToZoom: true
                 }
             }
+        },
+
+        cloverAnnotationsLabel() {
+            let has_human_generated_transcript = this.recordData.briefObject.datastream
+                .some((datastream) => datastream.startsWith("transcript|"));
+            return (has_human_generated_transcript) ? 'Transcripts' : 'AI-Generated Transcripts';
         },
 
         pdfPath() {
