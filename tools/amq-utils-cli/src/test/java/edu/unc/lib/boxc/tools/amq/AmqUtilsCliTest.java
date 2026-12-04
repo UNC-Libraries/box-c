@@ -164,7 +164,7 @@ public class AmqUtilsCliTest {
         Files.writeString(input, binaryUri + "\n");
 
         try {
-            CommandResult submit = execute("longleaf-submit", "--action", "register", "--raw", "--input",
+            CommandResult submit = execute("longleaf-submit", "--action", "register", "--no-lookup", "--input",
                     input.toString(), "--broker-url", BROKER_URL, "--execute");
 
             assertEquals(0, submit.exitCode());
