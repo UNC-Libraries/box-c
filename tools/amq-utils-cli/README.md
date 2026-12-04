@@ -67,7 +67,7 @@ The requeue command first browses the selected message IDs, then moves each one 
 
 ## Longleaf Submission
 
-Submit registration requests from a file containing one Fedora URI or object identifier per line. Bare UUIDs resolve beneath `content`; use `deposits/<uuid>` for a deposit record. An optional component path is supported, such as `deposits/<uuid>/md/event_log`. By default, the command walks `ldp:contains` relations and submits only Longleaf-registerable binary resources. Use `--raw` when the file already contains reviewed binary Fedora URIs; it submits each nonblank line directly and makes no Fedora requests.
+Submit registration requests from a file containing one Fedora URI or object identifier per line. Bare UUIDs resolve beneath `content`; use `deposits/<uuid>` for a deposit record. An optional component path is supported, such as `deposits/<uuid>/md/event_log`. By default, the command walks `ldp:contains` relations and submits only Longleaf-registerable binary resources. Use `--no-lookup` when the file already contains reviewed binary Fedora URIs; it submits each nonblank line directly and makes no Fedora requests. Use `--filesystem-paths` for a file of storage paths.
 
 The Box-C Longleaf batch routes use the literal JMS destinations `activemq:queue:longleaf.register.batch` and `activemq:queue:longleaf.deregister.batch`; this command sends to those destinations rather than the similarly named unprefixed queues.
 
@@ -81,7 +81,10 @@ java -jar amq-utils-cli.jar longleaf-submit --action register --input updated-ob
 java -jar amq-utils-cli.jar longleaf-submit --action register --input updated-objects.txt --execute
 
 # Submit reviewed binary Fedora URIs directly, without a Fedora lookup.
-java -jar amq-utils-cli.jar longleaf-submit --action register --raw --input registration-input.txt --execute
+java -jar amq-utils-cli.jar longleaf-submit --action register --no-lookup --input registration-input.txt --execute
+
+# Submit storage filesystem paths, converting them to PID paths or file URIs as needed.
+java -jar amq-utils-cli.jar longleaf-submit --action register --filesystem-paths --input storage-paths.txt --execute
 
 # Deregistration input is one file: URI per line.
 java -jar amq-utils-cli.jar longleaf-submit --action deregister --input removed-files.txt --execute

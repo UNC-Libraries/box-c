@@ -23,6 +23,7 @@ import org.apache.activemq.broker.BrokerService;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import jakarta.jms.Connection;
 import jakarta.jms.Message;
@@ -41,6 +42,9 @@ public class AmqUtilsCliTest {
     private static BrokerService broker;
     private static HttpServer fcrepoServer;
     private static String fcrepoBaseUrl;
+
+    @TempDir
+    Path tempDir;
 
     @BeforeAll
     public static void startBroker() throws Exception {
@@ -123,111 +127,114 @@ public class AmqUtilsCliTest {
 
     @Test
     public void submitsEligibleBinariesDiscoveredFromFedora() throws Exception {
-        Path input = Files.createTempFile("longleaf-submit", ".txt");
+        Path input = tempDir.resolve("longleaf-submit.txt");
         Files.writeString(input, ROOT_ID + "\n");
 
-        try {
-            CommandResult submit = execute("longleaf-submit", "--action", "register", "--input", input.toString(),
-                    "--fcrepo-request-base-url", fcrepoBaseUrl, "--broker-url", BROKER_URL, "--execute");
+        CommandResult submit = execute("longleaf-submit", "--action", "register", "--input", input.toString(),
+                "--fcrepo-request-base-url", fcrepoBaseUrl, "--broker-url", BROKER_URL, "--execute");
 
-            assertEquals(0, submit.exitCode());
-            assertTrue(submit.output().contains("Sent 1 register message"));
-            assertEquals(fcrepoBaseUrl + "/content/d8/2a/75/36/" + ROOT_ID + "/datafs/original_file",
-                    receiveTextMessage("activemq:queue:longleaf.register.batch"));
-        } finally {
-            Files.deleteIfExists(input);
-        }
+        assertEquals(0, submit.exitCode());
+        assertTrue(submit.output().contains("Sent 1 register message"));
+        assertEquals(fcrepoBaseUrl + "/content/d8/2a/75/36/" + ROOT_ID + "/datafs/original_file",
+                receiveTextMessage("activemq:queue:longleaf.register.batch"));
     }
 
     @Test
     public void submitsInternalDatastreamIdentifiedByHeadRequest() throws Exception {
-        Path input = Files.createTempFile("longleaf-internal", ".txt");
+        Path input = tempDir.resolve("longleaf-internal.txt");
         Files.writeString(input, ROOT_ID + "/md/alt_text\n");
 
-        try {
-            CommandResult submit = execute("longleaf-submit", "--action", "register", "--input", input.toString(),
-                    "--fcrepo-request-base-url", fcrepoBaseUrl, "--broker-url", BROKER_URL, "--execute");
+        CommandResult submit = execute("longleaf-submit", "--action", "register", "--input", input.toString(),
+                "--fcrepo-request-base-url", fcrepoBaseUrl, "--broker-url", BROKER_URL, "--execute");
 
-            assertEquals(0, submit.exitCode());
-            assertEquals(fcrepoBaseUrl + "/content/d8/2a/75/36/" + ROOT_ID + "/md/alt_text",
-                    receiveTextMessage("activemq:queue:longleaf.register.batch"));
-        } finally {
-            Files.deleteIfExists(input);
-        }
+        assertEquals(0, submit.exitCode());
+        assertEquals(fcrepoBaseUrl + "/content/d8/2a/75/36/" + ROOT_ID + "/md/alt_text",
+                receiveTextMessage("activemq:queue:longleaf.register.batch"));
     }
 
     @Test
     public void submitsRawRegistrationUrisWithoutFedoraLookup() throws Exception {
-        Path input = Files.createTempFile("longleaf-raw", ".txt");
+        Path input = tempDir.resolve("longleaf-raw.txt");
         String binaryUri = "http://repository.example.test/rest/content/d8/2a/75/36/" + ROOT_ID
                 + "/datafs/original_file";
         Files.writeString(input, binaryUri + "\n");
 
-        try {
-            CommandResult submit = execute("longleaf-submit", "--action", "register", "--no-lookup", "--input",
-                    input.toString(), "--broker-url", BROKER_URL, "--execute");
+        CommandResult submit = execute("longleaf-submit", "--action", "register", "--no-lookup", "--input",
+                input.toString(), "--broker-url", BROKER_URL, "--execute");
 
-            assertEquals(0, submit.exitCode());
-            assertTrue(submit.output().contains("Sent 1 register message"));
-            assertEquals(binaryUri, receiveTextMessage("activemq:queue:longleaf.register.batch"));
-        } finally {
-            Files.deleteIfExists(input);
-        }
+        assertEquals(0, submit.exitCode());
+        assertTrue(submit.output().contains("Sent 1 register message"));
+        assertEquals(binaryUri, receiveTextMessage("activemq:queue:longleaf.register.batch"));
+    }
+
+    @Test
+    public void submitsRegistrationFilesystemPathsAsPidPaths() throws Exception {
+        Path input = tempDir.resolve("longleaf-filesystem.txt");
+        Files.writeString(input, "/storage/content/d8/2a/75/36/" + ROOT_ID + "/datafs/original_file\n");
+
+        CommandResult submit = execute("longleaf-submit", "--action", "register", "--filesystem-paths", "--input",
+                input.toString(), "--broker-url", BROKER_URL, "--execute");
+
+        assertEquals(0, submit.exitCode());
+        assertEquals(ROOT_ID + "/datafs/original_file",
+                receiveTextMessage("activemq:queue:longleaf.register.batch"));
+    }
+
+    @Test
+    public void submitsDeregistrationFilesystemPathsAsFileUris() throws Exception {
+        Path input = tempDir.resolve("longleaf-filesystem.txt");
+        String filePath = "/storage/content/d8/2a/75/36/" + ROOT_ID + "/datafs/original_file";
+        Files.writeString(input, filePath + "\n");
+
+        CommandResult submit = execute("longleaf-submit", "--action", "deregister", "--filesystem-paths", "--input",
+                input.toString(), "--broker-url", BROKER_URL, "--execute");
+
+        assertEquals(0, submit.exitCode());
+        assertEquals(Path.of(filePath).toUri().toString(),
+                receiveTextMessage("activemq:queue:longleaf.deregister.batch"));
     }
 
     @Test
     public void submitsCanonicalUrisWhileFetchingThroughTunnel() throws Exception {
-        Path input = Files.createTempFile("longleaf-tunnel", ".txt");
+        Path input = tempDir.resolve("longleaf-tunnel.txt");
         String canonicalBaseUri = "http://repository.example.test/rest";
         Files.writeString(input, ROOT_ID + "\n");
 
-        try {
-            CommandResult submit = execute("longleaf-submit", "--action", "register", "--input", input.toString(),
-                    "--fcrepo-request-base-url", fcrepoBaseUrl, "--fcrepo-base-uri", canonicalBaseUri,
-                    "--broker-url", BROKER_URL, "--execute");
+        CommandResult submit = execute("longleaf-submit", "--action", "register", "--input", input.toString(),
+                "--fcrepo-request-base-url", fcrepoBaseUrl, "--fcrepo-base-uri", canonicalBaseUri,
+                "--broker-url", BROKER_URL, "--execute");
 
-            assertEquals(0, submit.exitCode());
-            assertEquals(canonicalBaseUri + "/content/d8/2a/75/36/" + ROOT_ID + "/datafs/original_file",
-                    receiveTextMessage("activemq:queue:longleaf.register.batch"));
-        } finally {
-            Files.deleteIfExists(input);
-        }
+        assertEquals(0, submit.exitCode());
+        assertEquals(canonicalBaseUri + "/content/d8/2a/75/36/" + ROOT_ID + "/datafs/original_file",
+                receiveTextMessage("activemq:queue:longleaf.register.batch"));
     }
 
     @Test
     public void submitsDeregistrationFileUrisDirectly() throws Exception {
-        Path input = Files.createTempFile("longleaf-deregister", ".txt");
+        Path input = tempDir.resolve("longleaf-deregister.txt");
         Files.writeString(input, "file:///storage/example/file.txt\n");
 
-        try {
-            CommandResult submit = execute("longleaf-submit", "--action", "deregister", "--input", input.toString(),
-                    "--broker-url", BROKER_URL, "--execute");
+        CommandResult submit = execute("longleaf-submit", "--action", "deregister", "--input", input.toString(),
+                "--broker-url", BROKER_URL, "--execute");
 
-            assertEquals(0, submit.exitCode());
-            assertTrue(submit.output().contains("Sent 1 deregister message"));
-            assertEquals("file:///storage/example/file.txt",
-                    receiveTextMessage("activemq:queue:longleaf.deregister.batch"));
-        } finally {
-            Files.deleteIfExists(input);
-        }
+        assertEquals(0, submit.exitCode());
+        assertTrue(submit.output().contains("Sent 1 deregister message"));
+        assertEquals("file:///storage/example/file.txt",
+                receiveTextMessage("activemq:queue:longleaf.deregister.batch"));
     }
 
     @Test
     public void submitsBinariesDiscoveredFromQualifiedDepositIds() throws Exception {
-        Path input = Files.createTempFile("longleaf-deposit", ".txt");
+        Path input = tempDir.resolve("longleaf-deposit.txt");
         Files.writeString(input, "deposits/" + DEPOSIT_ID + "\n");
 
-        try {
-            CommandResult submit = execute("longleaf-submit", "--action", "register", "--input", input.toString(),
-                    "--fcrepo-request-base-url", fcrepoBaseUrl, "--broker-url", BROKER_URL, "--execute");
+        CommandResult submit = execute("longleaf-submit", "--action", "register", "--input", input.toString(),
+                "--fcrepo-request-base-url", fcrepoBaseUrl, "--broker-url", BROKER_URL, "--execute");
 
-            assertEquals(0, submit.exitCode());
-            assertTrue(submit.output().contains("Sent 1 register message"));
-            assertEquals(fcrepoBaseUrl + "/deposits/9c/ea/dd/3d/" + DEPOSIT_ID + "/md/event_log",
-                    receiveTextMessage("activemq:queue:longleaf.register.batch"));
-        } finally {
-            Files.deleteIfExists(input);
-        }
+        assertEquals(0, submit.exitCode());
+        assertTrue(submit.output().contains("Sent 1 register message"));
+        assertEquals(fcrepoBaseUrl + "/deposits/9c/ea/dd/3d/" + DEPOSIT_ID + "/md/event_log",
+                receiveTextMessage("activemq:queue:longleaf.register.batch"));
     }
 
     private static CommandResult execute(String... arguments) {
