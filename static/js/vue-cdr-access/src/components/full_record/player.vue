@@ -69,9 +69,11 @@ export default {
             }
         },
 
+        // Human generated transcripts are stored a datastream with a prefix of "transcript|".
+        // If there are no transcript files, then the transcript is AI-generated.
         cloverAnnotationsLabel() {
             let has_human_generated_transcript = this.recordData.briefObject.datastream
-                .some((datastream) => datastream.startsWith("transcript|"));
+                .some((datastream) => datastream.startsWith('transcript|'));
             return (has_human_generated_transcript) ? 'Transcripts' : 'AI-Generated Transcripts';
         },
 
