@@ -3,9 +3,11 @@ package edu.unc.lib.boxc.tools.amq;
 import java.net.http.HttpClient;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.Callable;
+import java.util.regex.Pattern;
 
 import jakarta.jms.Connection;
 import jakarta.jms.MessageProducer;
@@ -15,6 +17,8 @@ import jakarta.jms.Session;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
 import picocli.CommandLine.ParentCommand;
+
+import edu.unc.lib.boxc.model.api.ids.RepositoryPathConstants;
 
 /**
  * Submits Longleaf registration or deregistration requests.
@@ -26,6 +30,7 @@ import picocli.CommandLine.ParentCommand;
 public class LongleafSubmitCommand implements Callable<Integer> {
     private static final String REGISTER_QUEUE = "activemq:queue:longleaf.register.batch";
     private static final String DEREGISTER_QUEUE = "activemq:queue:longleaf.deregister.batch";
+    private static final Pattern UUID_SEGMENT_PATTERN = Pattern.compile("^" + RepositoryPathConstants.UUID_PATTERN + "$");
 
     @ParentCommand
     private AmqUtilsCli parent;
@@ -39,6 +44,10 @@ public class LongleafSubmitCommand implements Callable<Integer> {
 
     @Option(names = "--no-lookup", description = "For registration, submit input lines directly without Fedora lookup or containment traversal.")
     private boolean noLookup;
+
+    @Option(names = "--filesystem-paths", description = "Interpret input as filesystem paths. For registration, "
+            + "extract UUID-relative PID paths; for deregistration, convert paths to file URIs.")
+    private boolean filesystemPaths;
 
     @Option(names = "--fcrepo-request-base-url",
             description = "Fedora HTTP request base. Overrides fcrepo.requestBaseUrl in configuration.")
@@ -66,7 +75,9 @@ public class LongleafSubmitCommand implements Callable<Integer> {
         List<String> messages;
         String destination;
         if ("register".equals(normalizedAction)) {
-            if (noLookup) {
+            if (filesystemPaths) {
+                messages = inputs.stream().map(LongleafSubmitCommand::pathToPidForm).toList();
+            } else if (noLookup) {
                 messages = inputs;
             } else {
                 String requestBaseUrl = parent.getConfigurationValue("fcrepo.requestBaseUrl", fcrepoRequestBaseUrl,
@@ -84,7 +95,7 @@ public class LongleafSubmitCommand implements Callable<Integer> {
             }
             destination = REGISTER_QUEUE;
         } else if ("deregister".equals(normalizedAction)) {
-            messages = inputs;
+            messages = filesystemPaths ? inputs.stream().map(LongleafSubmitCommand::pathToFileUri).toList() : inputs;
             destination = DEREGISTER_QUEUE;
         } else {
             throw new IllegalArgumentException("--action must be either register or deregister");
@@ -107,5 +118,19 @@ public class LongleafSubmitCommand implements Callable<Integer> {
         }
         parent.getOut().printf("Sent %d %s message(s) to %s.%n", messages.size(), normalizedAction, destination);
         return 0;
+    }
+
+    private static String pathToFileUri(String filePath) {
+        return Paths.get(filePath).toUri().toString();
+    }
+
+    private static String pathToPidForm(String filePath) {
+        Path path = Paths.get(filePath);
+        for (int index = 0; index < path.getNameCount(); index++) {
+            if (UUID_SEGMENT_PATTERN.matcher(path.getName(index).toString()).matches()) {
+                return path.subpath(index, path.getNameCount()).toString();
+            }
+        }
+        throw new IllegalArgumentException("Unable to locate a UUID path segment in: " + filePath);
     }
 }
