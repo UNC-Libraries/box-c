@@ -20,7 +20,7 @@
 </template>
 
 <script>
-import '@nulib/clover/web-components';
+import { initCloverI18n } from '@nulib/clover/web-components';
 import { VPdfViewer, useLicense } from '@vue-pdf-viewer/viewer';
 import streamingPlayer from '@/components/full_record/streamingPlayer.vue';
 import permissionUtils from '../../mixins/permissionUtils';
@@ -36,6 +36,28 @@ export default {
 
     props: {
         recordData: Object
+    },
+
+    watch: {
+        /*
+         * Watches the computed cloverAnnotationText value ("Transcripts" or "AI-Generated Transcripts").
+         * With immediate: true, it runs once right away, then again any time that computed value changes
+         * (for example after recordData/datastream updates).
+         */
+        cloverAnnotationText: {
+            immediate: true,
+            handler(label) {
+                initCloverI18n({
+                    resources: {
+                        en: {
+                            clover: {
+                                informationPanelTabsAnnotations: label
+                            }
+                        }
+                    }
+                });
+            }
+        }
     },
 
     data() {
@@ -71,11 +93,18 @@ export default {
 
         // Human generated transcripts are stored a datastream with a prefix of "transcript|".
         // If there are no transcript files, then the transcript is AI-generated.
-        cloverAnnotationsLabel() {
+        cloverAnnotationText() {
             let has_human_generated_transcript = this.recordData.briefObject.datastream
                 .some((datastream) => datastream.startsWith('transcript|'));
-            let label = (has_human_generated_transcript) ? 'Transcripts' : 'AI-Generated Transcripts';
-            return JSON.stringify({ annotations: label });
+            return (has_human_generated_transcript) ? 'Transcripts' : 'AI-Generated Transcripts';
+        },
+
+        cloverAnnotationsLabel() {
+            let label = this.cloverAnnotationText;
+            return JSON.stringify({
+                annotations: label,
+                about: label
+            });
         },
 
         pdfPath() {

@@ -147,7 +147,7 @@ describe('player.vue', () => {
                 scrollToZoom: true
             }
         });
-        expect(cloverViewer.attributes('panel-labels')).toBe('{"annotations":"AI-Generated Transcripts"}');
+        expect(cloverViewer.attributes('panel-labels')).toBe('{"annotations":"AI-Generated Transcripts","about":"AI-Generated Transcripts"}');
     });
 
     it("displays 'Transcripts' for human generated transcripts (has a transcript datastream)", async () => {
@@ -161,12 +161,12 @@ describe('player.vue', () => {
             recordData: updated_record
         });
         const cloverViewerLabel = wrapper.vm.cloverAnnotationsLabel;
-        expect(cloverViewerLabel).toBe('{"annotations":"Transcripts"}');
+        expect(cloverViewerLabel).toBe('{"annotations":"Transcripts","about":"Transcripts"}');
     });
 
     it("displays 'AI-Generated Transcripts' for AI-generated transcripts (does not have a transcript datastream)", async () => {
         const cloverViewerLabel = wrapper.vm.cloverAnnotationsLabel;
-        expect(cloverViewerLabel).toBe('{"annotations":"AI-Generated Transcripts"}');
+        expect(cloverViewerLabel).toBe('{"annotations":"AI-Generated Transcripts","about":"AI-Generated Transcripts"}');
     });
 
     it("displays a viewer for pdfs", async () => {
