@@ -240,9 +240,7 @@ public class IiifV3ManifestService {
             canvas.setThumbnails(thumbnail);
         }
 
-        if (contentObj.getDatastreamObject(DatastreamType.TRANSCRIPT.getId()) != null) {
-            addTranscript(contentObj, canvas);
-        }
+        addTranscript(contentObj, canvas);
 
         return canvas;
     }
