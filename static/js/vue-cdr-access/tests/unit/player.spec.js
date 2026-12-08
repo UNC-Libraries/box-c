@@ -147,6 +147,26 @@ describe('player.vue', () => {
                 scrollToZoom: true
             }
         });
+        expect(cloverViewer.attributes('panel-labels')).toBe('{"annotations":"AI-Generated Transcripts","about":"AI-Generated Transcripts"}');
+    });
+
+    it("displays 'Transcripts' for human generated transcripts (has a transcript datastream)", async () => {
+        let updated_record = cloneDeep(record);
+        updated_record.briefObject.datastream = [
+            "original_file|image/jpeg|beez||694904|urn:sha1:0d48dadb5d61ae0d41b4998280a3c39577a2f94a||2048x1536",
+            "jp2|image/jp2|4db695c0-5fd5-4abf-9248-2e115d43f57d.jp2|jp2|2189901|||",
+            "transcript|text/plain|beez_transcript.txt|txt|1234|urn:sha1:1234567890abcdef1234567890abcdef12345678||"
+        ]
+        await wrapper.setProps({
+            recordData: updated_record
+        });
+        const cloverViewerLabel = wrapper.vm.cloverAnnotationsLabel;
+        expect(cloverViewerLabel).toBe('{"annotations":"Transcripts","about":"Transcripts"}');
+    });
+
+    it("displays 'AI-Generated Transcripts' for AI-generated transcripts (does not have a transcript datastream)", async () => {
+        const cloverViewerLabel = wrapper.vm.cloverAnnotationsLabel;
+        expect(cloverViewerLabel).toBe('{"annotations":"AI-Generated Transcripts","about":"AI-Generated Transcripts"}');
     });
 
     it("displays a viewer for pdfs", async () => {
