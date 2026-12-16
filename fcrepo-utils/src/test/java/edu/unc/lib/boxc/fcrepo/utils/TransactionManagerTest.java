@@ -10,7 +10,6 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 import static org.mockito.MockitoAnnotations.openMocks;
@@ -104,7 +103,8 @@ public class TransactionManagerTest {
         assertEquals(-1, cause.getStatusCode());
         assertEquals(lostResponse.getMessage(), cause.getStatusText());
         // Rollback would asynchronously delete binaries still referenced by committed metadata.
-        verifyNoInteractions(binaryTransferService);
+        verify(binaryTransferService).evictTransaction(TX_URI);
+        verifyNoMoreInteractions(binaryTransferService);
         verify(httpClient).execute(any(HttpRequestBase.class));
         verifyNoMoreInteractions(httpClient);
     }
@@ -117,7 +117,8 @@ public class TransactionManagerTest {
         var exception = assertThrows(FedoraException.class, () -> txManager.commitTransaction(TX_URI));
 
         assertInstanceOf(FcrepoOperationFailedException.class, exception.getCause());
-        verifyNoInteractions(binaryTransferService);
+        verify(binaryTransferService).evictTransaction(TX_URI);
+        verifyNoMoreInteractions(binaryTransferService);
     }
 
     @Test
@@ -128,7 +129,8 @@ public class TransactionManagerTest {
         var exception = assertThrows(FedoraException.class, () -> txManager.commitTransaction(TX_URI));
 
         assertSame(closeFailure, exception.getCause());
-        verifyNoInteractions(binaryTransferService);
+        verify(binaryTransferService).evictTransaction(TX_URI);
+        verifyNoMoreInteractions(binaryTransferService);
     }
 
     @Test
@@ -150,7 +152,8 @@ public class TransactionManagerTest {
         var exception = assertThrows(FedoraException.class, () -> txManager.cancelTransaction(TX_URI));
 
         assertSame(lostResponse, exception.getCause());
-        verifyNoInteractions(binaryTransferService);
+        verify(binaryTransferService).evictTransaction(TX_URI);
+        verifyNoMoreInteractions(binaryTransferService);
     }
 
     @Test
@@ -161,7 +164,8 @@ public class TransactionManagerTest {
         var exception = assertThrows(FedoraException.class, () -> txManager.cancelTransaction(TX_URI));
 
         assertInstanceOf(FcrepoOperationFailedException.class, exception.getCause());
-        verifyNoInteractions(binaryTransferService);
+        verify(binaryTransferService).evictTransaction(TX_URI);
+        verifyNoMoreInteractions(binaryTransferService);
     }
 
     @Test
@@ -188,6 +192,35 @@ public class TransactionManagerTest {
         assertInstanceOf(FcrepoOperationFailedException.class, exception.getCause());
         assertEquals(1, exception.getCause().getSuppressed().length);
         assertSame(closeFailure, exception.getCause().getSuppressed()[0]);
-        verifyNoInteractions(binaryTransferService);
+        verify(binaryTransferService).evictTransaction(TX_URI);
+        verifyNoMoreInteractions(binaryTransferService);
+    }
+
+    @Test
+    public void evictionFailureDoesNotMaskCommitFailure() throws Exception {
+        var commitFailure = new FcrepoOperationFailedException(COMMIT_URI, -1, "Connection lost");
+        when(request.perform()).thenThrow(commitFailure);
+        var evictionFailure = new IllegalStateException("Unable to evict transfer records");
+        doThrow(evictionFailure).when(binaryTransferService).evictTransaction(TX_URI);
+
+        var exception = assertThrows(FedoraException.class, () -> txManager.commitTransaction(TX_URI));
+
+        assertSame(commitFailure, exception.getCause());
+        assertEquals(1, commitFailure.getSuppressed().length);
+        assertSame(evictionFailure, commitFailure.getSuppressed()[0]);
+        verify(binaryTransferService).evictTransaction(TX_URI);
+        verifyNoMoreInteractions(binaryTransferService);
+    }
+
+    @Test
+    public void unexpectedRollbackRequestFailureEvictsRecords() throws Exception {
+        var failure = new IllegalStateException("Unable to read rollback response");
+        when(response.getStatusCode()).thenThrow(failure);
+
+        var exception = assertThrows(FedoraException.class, () -> txManager.cancelTransaction(TX_URI));
+
+        assertSame(failure, exception.getCause());
+        verify(binaryTransferService).evictTransaction(TX_URI);
+        verifyNoMoreInteractions(binaryTransferService);
     }
 }

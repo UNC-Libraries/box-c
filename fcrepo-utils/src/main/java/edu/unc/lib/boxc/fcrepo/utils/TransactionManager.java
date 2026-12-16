@@ -59,8 +59,8 @@ public class TransactionManager {
             }
         } catch (Exception e) {
             // A failed request may have committed in Fedora before the response was lost.
-            // Report the failure so that cancelTransaction procedures can safely determine if
-            // the binary should be cleaned up.
+            // Release abandoned transfer records without deleting potentially committed binaries.
+            evictTransaction(txUri, e);
             throw new FedoraException("Unable to commit transaction", e);
         }
         binaryTransferService.commitTransaction(txUri);
@@ -82,6 +82,7 @@ public class TransactionManager {
 
     protected void cancelTransaction(URI txUri) {
         URI txUriCancel = URI.create(URIUtil.join(txUri, ROLLBACK_TX));
+        boolean rollbackConfirmed = false;
         // attempts to roll back a transaction by making request to Fedora
         try (FcrepoResponse response = getClient().post(txUriCancel).perform()) {
             int statusCode = response.getStatusCode();
@@ -89,10 +90,23 @@ public class TransactionManager {
                 throw new FcrepoOperationFailedException(txUri, statusCode,
                         response.getHeaderValues("Status").toString());
             }
+            rollbackConfirmed = true;
             // Fedora has confirmed rollback; a later response-close failure does not undo it.
             binaryTransferService.rollbackTransaction(txUri);
-        } catch (IOException | FcrepoOperationFailedException e) {
+        } catch (Exception e) {
+            if (!rollbackConfirmed) {
+                evictTransaction(txUri, e);
+            }
             throw new FedoraException("Unable to cancel transaction", e);
+        }
+    }
+
+    private void evictTransaction(URI txUri, Exception failure) {
+        try {
+            binaryTransferService.evictTransaction(txUri);
+        } catch (RuntimeException evictionFailure) {
+            // Preserve the original Fedora error even if releasing transfer records also fails.
+            failure.addSuppressed(evictionFailure);
         }
     }
 

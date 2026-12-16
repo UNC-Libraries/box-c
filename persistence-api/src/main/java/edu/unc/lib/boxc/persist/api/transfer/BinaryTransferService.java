@@ -49,6 +49,14 @@ public interface BinaryTransferService {
     void commitTransaction(URI txUri);
 
     /**
+     * Removes cached transfer records without deleting binaries or changing the Fedora transaction.
+     * Use when a transaction is abandoned with an uncertain outcome. After eviction, these records
+     * are no longer available for rollback cleanup.
+     * @param txUri URI of the transaction whose transfer records should be evicted
+     */
+    void evictTransaction(URI txUri);
+
+    /**
      * Register the outcome of a transfer
      * @param outcome results of the transfer
      */
