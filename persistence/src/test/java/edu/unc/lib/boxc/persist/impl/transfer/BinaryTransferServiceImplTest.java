@@ -6,7 +6,12 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.util.ReflectionTestUtils.getField;
@@ -14,10 +19,14 @@ import static org.springframework.test.util.ReflectionTestUtils.getField;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.Map;
 
+import org.apache.http.HttpStatus;
+import org.awaitility.Awaitility;
 import org.fcrepo.client.FcrepoClient;
 import org.fcrepo.client.FcrepoOperationFailedException;
+import org.fcrepo.client.FcrepoResponse;
 import org.fcrepo.client.PostBuilder;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -29,7 +38,10 @@ import edu.unc.lib.boxc.fcrepo.utils.FedoraTransaction;
 import edu.unc.lib.boxc.fcrepo.utils.TransactionManager;
 import edu.unc.lib.boxc.model.api.exceptions.FedoraException;
 import edu.unc.lib.boxc.persist.api.storage.StorageLocationManager;
+import edu.unc.lib.boxc.persist.api.storage.StorageLocation;
 import edu.unc.lib.boxc.persist.api.transfer.BinaryTransferOutcome;
+import edu.unc.lib.boxc.persist.api.transfer.BinaryTransferSession;
+import edu.unc.lib.boxc.persist.api.transfer.MultiDestinationTransferSession;
 
 public class BinaryTransferServiceImplTest {
     private static final URI TX_URI = URI.create("http://localhost:48085/rest/tx:test");
@@ -84,14 +96,15 @@ public class BinaryTransferServiceImplTest {
         var client = mock(FcrepoClient.class);
         var request = mock(PostBuilder.class);
         when(client.post(any(URI.class))).thenReturn(request);
-        var failure = new FcrepoOperationFailedException(TX_URI, -1, "Connection lost");
-        when(request.perform()).thenThrow(failure);
         var txManager = new TransactionManager();
         txManager.setClient(client);
         txManager.setBinaryTransferService(transferService);
 
         for (int i = 0; i < 25; i++) {
             URI txUri = URI.create("http://localhost:48085/rest/tx:failed-" + i);
+            var failure = new FcrepoOperationFailedException(txUri, -1, "Connection lost");
+            var rollbackFailure = new FcrepoOperationFailedException(txUri, -1, "Rollback connection lost");
+            doThrow(failure, rollbackFailure).when(request).perform();
             Path binary = Files.writeString(tempDir.resolve("binary-" + i + ".txt"), "transferred content");
             var tx = new FedoraTransaction(txUri, txManager);
             transferService.registerOutcome(outcome(binary));
@@ -112,6 +125,46 @@ public class BinaryTransferServiceImplTest {
             assertEquals("transferred content", Files.readString(binary));
         }
         verifyNoInteractions(storageManager);
+    }
+
+    @Test
+    public void failedCommitWithConfirmedRollbackDeletesTransferredBinary() throws Exception {
+        Path binary = Files.writeString(tempDir.resolve("binary.txt"), "transferred content");
+        transferService = spy(transferService);
+        var multiSession = mock(MultiDestinationTransferSession.class);
+        var session = mock(BinaryTransferSession.class);
+        var location = mock(StorageLocation.class);
+        doReturn(multiSession).when(transferService).getSession();
+        when(storageManager.getStorageLocationById("storage")).thenReturn(location);
+        when(multiSession.forDestination(location)).thenReturn(session);
+        doAnswer(invocation -> {
+            Files.delete(binary);
+            return null;
+        }).when(session).delete(binary.toUri());
+
+        var client = mock(FcrepoClient.class);
+        var commitRequest = mock(PostBuilder.class);
+        var rollbackRequest = mock(PostBuilder.class);
+        when(client.post(URI.create(TX_URI + "/fcr:tx/fcr:commit"))).thenReturn(commitRequest);
+        when(client.post(URI.create(TX_URI + "/fcr:tx/fcr:rollback"))).thenReturn(rollbackRequest);
+        var commitFailure = new FcrepoOperationFailedException(TX_URI, -1, "Commit never reached Fedora");
+        when(commitRequest.perform()).thenThrow(commitFailure);
+        var rollbackResponse = mock(FcrepoResponse.class);
+        when(rollbackRequest.perform()).thenReturn(rollbackResponse);
+        when(rollbackResponse.getStatusCode()).thenReturn(HttpStatus.SC_NO_CONTENT);
+        var txManager = new TransactionManager();
+        txManager.setClient(client);
+        txManager.setBinaryTransferService(transferService);
+        var tx = new FedoraTransaction(TX_URI, txManager);
+        transferService.registerOutcome(outcome(binary));
+        assertEquals(1, getTransferCache().size());
+
+        var exception = assertThrows(FedoraException.class, tx::close);
+
+        assertSame(commitFailure, exception.getCause());
+        Awaitility.await().atMost(Duration.ofSeconds(2))
+                .until(() -> !Files.exists(binary) && getTransferCache().isEmpty());
+        verify(session).delete(binary.toUri());
     }
 
     private void registerTransfer(URI txUri, Path binary) {

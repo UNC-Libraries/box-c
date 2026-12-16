@@ -49,6 +49,7 @@ public class TransactionManager {
 
     protected void commitTransaction(URI txUri) {
         URI commitTxUri = URI.create(URIUtil.join(txUri, COMMIT_TX));
+        boolean commitConfirmed = false;
         // attempts to commit/save a transaction by making request to Fedora
         try (FcrepoResponse response = getClient().post(commitTxUri).perform()) {
             // gets the full transaction uri from response header
@@ -57,10 +58,19 @@ public class TransactionManager {
                 throw new FcrepoOperationFailedException(txUri, statusCode,
                         response.getHeaderValues("Status").toString());
             }
+            commitConfirmed = true;
         } catch (Exception e) {
-            // A failed request may have committed in Fedora before the response was lost.
-            // Release abandoned transfer records without deleting potentially committed binaries.
-            evictTransaction(txUri, e);
+            if (commitConfirmed) {
+                // Closing the response failed, but Fedora has already confirmed the commit.
+                evictTransaction(txUri, e);
+            } else {
+                // The commit outcome is uncertain. Only a confirmed rollback permits binary deletion.
+                try {
+                    cancelTransaction(txUri);
+                } catch (RuntimeException rollbackFailure) {
+                    e.addSuppressed(rollbackFailure);
+                }
+            }
             throw new FedoraException("Unable to commit transaction", e);
         }
         binaryTransferService.commitTransaction(txUri);
