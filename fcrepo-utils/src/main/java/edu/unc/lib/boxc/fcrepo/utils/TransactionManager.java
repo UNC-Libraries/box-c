@@ -58,7 +58,9 @@ public class TransactionManager {
                         response.getHeaderValues("Status").toString());
             }
         } catch (Exception e) {
-            binaryTransferService.rollbackTransaction(txUri);
+            // A failed request may have committed in Fedora before the response was lost.
+            // Report the failure so that cancelTransaction procedures can safely determine if
+            // the binary should be cleaned up.
             throw new FedoraException("Unable to commit transaction", e);
         }
         binaryTransferService.commitTransaction(txUri);
@@ -80,17 +82,17 @@ public class TransactionManager {
 
     protected void cancelTransaction(URI txUri) {
         URI txUriCancel = URI.create(URIUtil.join(txUri, ROLLBACK_TX));
-        // attempts to commit/save a transaction by making request to Fedora
+        // attempts to roll back a transaction by making request to Fedora
         try (FcrepoResponse response = getClient().post(txUriCancel).perform()) {
             int statusCode = response.getStatusCode();
             if (statusCode != HttpStatus.SC_NO_CONTENT) {
                 throw new FcrepoOperationFailedException(txUri, statusCode,
                         response.getHeaderValues("Status").toString());
             }
+            // Fedora has confirmed rollback; a later response-close failure does not undo it.
+            binaryTransferService.rollbackTransaction(txUri);
         } catch (IOException | FcrepoOperationFailedException e) {
             throw new FedoraException("Unable to cancel transaction", e);
-        } finally {
-            binaryTransferService.rollbackTransaction(txUri);
         }
     }
 
