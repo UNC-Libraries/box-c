@@ -210,9 +210,14 @@ public class MachineGeneratedContentService {
             addNoneBasedTag(tags, safetyNode, "racial_violence_oppression", MG_RACIAL_OPPRESSION);
             addNoneBasedTag(tags, safetyNode, "nudity", MG_NUDITY);
             addNoneBasedTag(tags, safetyNode, "sexual_content", MG_SEXUAL);
-            addNoneBasedTag(tags, safetyNode, "human_face_prominence", MG_HUMAN_FACE_PROMINENCE);
+            String faceProminence = safetyNode.path("human_face_prominence").asText();
+            if ("SIGNIFICANT".equalsIgnoreCase(faceProminence)) {
+                tags.add(MG_HUMAN_FACE_PROMINENCE);
+            } else if ("INCIDENTAL".equalsIgnoreCase(faceProminence)) {
+                tags.add(MG_HUMAN_FACE_PROMINENCE + "_incidental");
+            }
             addNoneBasedTag(tags, safetyNode, "body_difference_context", MG_BODY_DIFFERENCE_CONTEXT);
-            addNoneBasedTag(tags, safetyNode, "pii", MG_PII);
+            addTagUnless(tags, safetyNode, "pii", MG_PII, "NONE", "ROUTINE");
 
             // symbols_present: add tag unless types contains "NONE"
             addTagUnless(tags, safetyNode.path("symbols_present"), "misidentification_risk",
