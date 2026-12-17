@@ -18,6 +18,7 @@ import static edu.unc.lib.boxc.search.solr.services.MachineGeneratedContentServi
 import static edu.unc.lib.boxc.search.solr.services.MachineGeneratedContentService.MG_REVIEW_EUPH_LANG;
 import static edu.unc.lib.boxc.search.solr.services.MachineGeneratedContentService.MG_REVIEW_INCON_DEMOS;
 import static edu.unc.lib.boxc.search.solr.services.MachineGeneratedContentService.MG_REVIEW_JUDGMENTS;
+import static edu.unc.lib.boxc.search.solr.services.MachineGeneratedContentService.MG_REVIEW_OFFENSIVE;
 import static edu.unc.lib.boxc.search.solr.services.MachineGeneratedContentService.MG_REVIEW_PEOPLE_FIRST;
 import static edu.unc.lib.boxc.search.solr.services.MachineGeneratedContentService.MG_REVIEW_SAFETY_ASSESS_INCON;
 import static edu.unc.lib.boxc.search.solr.services.MachineGeneratedContentService.MG_REVIEW_STEREOTYPING;
@@ -27,9 +28,11 @@ import static edu.unc.lib.boxc.search.solr.services.MachineGeneratedContentServi
 import static edu.unc.lib.boxc.search.solr.services.MachineGeneratedContentService.MG_SEXUAL;
 import static edu.unc.lib.boxc.search.solr.services.MachineGeneratedContentService.MG_STEREOTYPING;
 import static edu.unc.lib.boxc.search.solr.services.MachineGeneratedContentService.MG_SYMBOLS;
+import static edu.unc.lib.boxc.search.solr.services.MachineGeneratedContentService.MG_SYMBOLS_MISID_RISK;
 import static edu.unc.lib.boxc.search.solr.services.MachineGeneratedContentService.MG_TEXT_HANDWRITTEN;
 import static edu.unc.lib.boxc.search.solr.services.MachineGeneratedContentService.MG_TEXT_IMPAIRMENT;
 import static edu.unc.lib.boxc.search.solr.services.MachineGeneratedContentService.MG_TEXT_LANGUAGE;
+import static edu.unc.lib.boxc.search.solr.services.MachineGeneratedContentService.MG_TEXT_LEGIBILITY;
 import static edu.unc.lib.boxc.search.solr.services.MachineGeneratedContentService.MG_TEXT_PRESENT;
 import static edu.unc.lib.boxc.search.solr.services.MachineGeneratedContentService.MG_TEXT_SENSITIVE;
 import static edu.unc.lib.boxc.search.solr.services.MachineGeneratedContentService.MG_VIOLENT;
@@ -243,15 +246,18 @@ public class MachineGeneratedContentServiceTest {
         assertContainsTag(tags, MG_SEXUAL);
         assertContainsTag(tags, MG_ATROCITIES);
         assertContainsTag(tags, MG_SYMBOLS);
+        assertContainsTag(tags, MG_SYMBOLS_MISID_RISK);
         assertContainsTag(tags, MG_TEXT_PRESENT);
         assertContainsTag(tags, MG_TEXT_HANDWRITTEN);
         assertContainsTag(tags, MG_TEXT_IMPAIRMENT);
+        assertContainsTag(tags, MG_TEXT_LEGIBILITY);
         assertContainsTag(tags, MG_TEXT_SENSITIVE);
         assertContainsTag(tags, MG_TEXT_LANGUAGE + "_spanish");
         assertContainsTag(tags, MG_IMAGE_QUALITY + "_degraded");
 
         // Review tags
         assertContainsTag(tags, MG_REVIEW_BIASED);
+        assertContainsTag(tags, MG_REVIEW_OFFENSIVE);
         assertContainsTag(tags, MG_REVIEW_STEREOTYPING);
         assertContainsTag(tags, MG_REVIEW_JUDGMENTS);
         assertContainsTag(tags, MG_REVIEW_DESC_CONTRADICTIONS);
@@ -265,16 +271,12 @@ public class MachineGeneratedContentServiceTest {
 
     // ─── extractContentTags – UNKNOWN behavior ────────────────────────────────
 
-    @Test
-    public void extractContentTags_unknownYesNoFields_addsUnknownSuffixTags() throws Exception {
-        JsonNode node = buildUnknownFieldsJson();
-        List<String> tags = service.extractContentTags(node);
-
-        assertContainsTag(tags, MG_PEOPLE_VISIBLE + "_unknown");
-        assertContainsTag(tags, MG_DEMOGRAPHICS + "_unknown");
-        assertContainsTag(tags, MG_MINORS_PRESENT + "_unknown");
-        assertContainsTag(tags, MG_NAMED_INDIVS + "_unknown");
-        assertContainsTag(tags, MG_STEREOTYPING + "_unknown");
+    @ParameterizedTest
+    @CsvSource({"people_visible, people_visible_unknown", "minors_present, minors_present_unknown"})
+    public void extractContentTags_unknownAssessment_addsUnknownSuffixTag(String field, String tag) throws Exception {
+        JsonNode node = parseDefaultJson();
+        ((ObjectNode) node.path(RESULT_FIELD).path(MG_SAFETY_ASSESS_FIELD)).put(field, "UNKNOWN");
+        assertEquals(List.of(tag), service.extractContentTags(node));
     }
 
     // ─── extractContentTags – individual / edge cases ────────────────────────
@@ -286,13 +288,21 @@ public class MachineGeneratedContentServiceTest {
         "safety_assessment, minors_present, YES, minors_present",
         "safety_assessment, named_individuals_claimed, YES, named_individuals",
         "safety_assessment, stereotyping_present, YES, stereotyping",
-        "safety_assessment, atrocities_depicted, YES, atrocities",
+        "safety_assessment, stereotyping_present, POSSIBLY, stereotyping",
+        "safety_assessment, stereotyping_present, possibly, stereotyping",
+        "safety_assessment, atrocities, REFERENCED, atrocities",
+        "safety_assessment, atrocities, DESCRIBED, atrocities",
+        "safety_assessment, atrocities, DEPICTED, atrocities",
+        "safety_assessment, atrocities, referenced, atrocities",
         "safety_assessment, misidentification_risk_people, MEDIUM, misidentification_risk_people",
         "safety_assessment, misidentification_risk_people, HIGH, misidentification_risk_people",
-        "safety_assessment, violent_content, PRESENT, violent_content",
-        "safety_assessment, racial_violence_oppression, PRESENT, racial_oppression",
+        "safety_assessment, violent_content, IMPLIED, violent_content",
+        "safety_assessment, violent_content, DEPICTED, violent_content",
+        "safety_assessment, racial_violence_oppression, IMPLIED, racial_oppression",
+        "safety_assessment, racial_violence_oppression, DEPICTED, racial_oppression",
         "safety_assessment, nudity, PARTIAL, nudity",
-        "safety_assessment, sexual_content, PRESENT, sexual_content",
+        "safety_assessment, sexual_content, SUGGESTIVE, sexual_content",
+        "safety_assessment, sexual_content, EXPLICIT, sexual_content",
         "safety_assessment, human_face_prominence, INCIDENTAL, human_face_prominence",
         "safety_assessment, human_face_prominence, SIGNIFICANT, human_face_prominence",
         "safety_assessment, body_difference_context, PRESENT, body_difference_context",
@@ -304,7 +314,14 @@ public class MachineGeneratedContentServiceTest {
         "safety_assessment, pii, sensitive, pii",
         "safety_assessment, image_quality, IMPAIRED, image_quality_impaired",
         "safety_assessment, image_quality, DEGRADED, image_quality_degraded",
+        "safety_assessment/symbols_present, misidentification_risk, MEDIUM, misidentification_risk_symbols",
+        "safety_assessment/symbols_present, misidentification_risk, HIGH, misidentification_risk_symbols",
+        "safety_assessment/symbols_present, misidentification_risk, high, misidentification_risk_symbols",
         "safety_assessment/text_characteristics, text_present, YES, text_present",
+        "safety_assessment/text_characteristics, text_present, UNKNOWN, text_present_unknown",
+        "safety_assessment/text_characteristics, text_present, INCIDENTAL, text_present",
+        "safety_assessment/text_characteristics, text_present, SIGNIFICANT, text_present",
+        "safety_assessment/text_characteristics, text_present, incidental, text_present",
         "safety_assessment/text_characteristics, sensitivity, SENSITIVE, text_sensitive",
         "safety_assessment/text_characteristics, text_type, HANDWRITTEN_PRINT, text_handwritten",
         "safety_assessment/text_characteristics, text_type, HANDWRITTEN_CURSIVE, text_handwritten",
@@ -315,15 +332,30 @@ public class MachineGeneratedContentServiceTest {
         "safety_assessment/text_characteristics, impairment, EXTENSIVE, text_impairment",
         "safety_assessment/text_characteristics, impairment, localized, text_impairment",
         "safety_assessment/text_characteristics, impairment, extensive, text_impairment",
+        "safety_assessment/text_characteristics, legibility, PARTIALLY_CLEAR, text_legibility",
+        "safety_assessment/text_characteristics, legibility, DIFFICULT, text_legibility",
+        "safety_assessment/text_characteristics, legibility, ILLEGIBLE, text_legibility",
+        "safety_assessment/text_characteristics, legibility, difficult, text_legibility",
         "review_assessment, biased_language, YES, model_biased_language",
+        "review_assessment, biased_language, POSSIBLY, model_biased_language",
+        "review_assessment, biased_language, possibly, model_biased_language",
+        "review_assessment, offensive_language, YES, model_offensive_language",
+        "review_assessment, offensive_language, yes, model_offensive_language",
         "review_assessment, stereotyping, YES, model_stereotyping",
+        "review_assessment, stereotyping, POSSIBLY, model_stereotyping",
         "review_assessment, value_judgments, YES, model_value_judgments",
+        "review_assessment, value_judgments, POSSIBLY, model_value_judgments",
         "review_assessment, contradictions_within_description, YES, contradictions_within_description",
+        "review_assessment, contradictions_within_description, POSSIBLY, contradictions_within_description",
         "review_assessment, contradictions_between_texts, YES, contradictions_between_texts",
         "review_assessment, inconsistent_demographics, YES, inconsistent_demographics",
         "review_assessment, euphemistic_language, YES, model_euphemistic_language",
+        "review_assessment, euphemistic_language, POSSIBLY, model_euphemistic_language",
         "review_assessment, people_first_language, YES, model_people_first_language",
+        "review_assessment, people_first_language, NOT_USED, model_people_first_language",
+        "review_assessment, people_first_language, not_used, model_people_first_language",
         "review_assessment, unsupported_inferential_claims, YES, unsupported_claims",
+        "review_assessment, unsupported_inferential_claims, POSSIBLY, unsupported_claims",
         "review_assessment, safety_assessment_consistency, INCONSISTENT, safety_assessment_inconsistent"
     })
     public void extractContentTags_positiveValues_addsTags(String parentPath, String field, String value, String tag)
@@ -340,7 +372,8 @@ public class MachineGeneratedContentServiceTest {
         "safety_assessment, minors_present, NO",
         "safety_assessment, named_individuals_claimed, NO",
         "safety_assessment, stereotyping_present, NO",
-        "safety_assessment, atrocities_depicted, NO",
+        "safety_assessment, atrocities, NONE",
+        "safety_assessment, atrocities, none",
         "safety_assessment, misidentification_risk_people, LOW",
         "safety_assessment, violent_content, NONE",
         "safety_assessment, racial_violence_oppression, NONE",
@@ -353,7 +386,11 @@ public class MachineGeneratedContentServiceTest {
         "safety_assessment, pii, NONE",
         "safety_assessment, pii, none",
         "safety_assessment, image_quality, UNIMPAIRED",
+        "safety_assessment/symbols_present, misidentification_risk, LOW",
+        "safety_assessment/symbols_present, misidentification_risk, low",
         "safety_assessment/text_characteristics, text_present, NO",
+        "safety_assessment/text_characteristics, text_present, NONE",
+        "safety_assessment/text_characteristics, text_present, none",
         "safety_assessment/text_characteristics, sensitivity, NONE",
         "safety_assessment/text_characteristics, sensitivity, N/A",
         "safety_assessment/text_characteristics, text_type, PRINTED",
@@ -363,7 +400,12 @@ public class MachineGeneratedContentServiceTest {
         "safety_assessment/text_characteristics, impairment, N/A",
         "safety_assessment/text_characteristics, impairment, none",
         "safety_assessment/text_characteristics, impairment, n/a",
+        "safety_assessment/text_characteristics, legibility, CLEAR",
+        "safety_assessment/text_characteristics, legibility, N/A",
+        "safety_assessment/text_characteristics, legibility, clear",
+        "safety_assessment/text_characteristics, legibility, n/a",
         "review_assessment, biased_language, NO",
+        "review_assessment, offensive_language, NO",
         "review_assessment, stereotyping, NO",
         "review_assessment, value_judgments, NO",
         "review_assessment, contradictions_within_description, NO",
@@ -372,12 +414,39 @@ public class MachineGeneratedContentServiceTest {
         "review_assessment, euphemistic_language, NO",
         "review_assessment, people_first_language, NO",
         "review_assessment, people_first_language, N/A",
+        "review_assessment, people_first_language, USED",
+        "review_assessment, people_first_language, used",
         "review_assessment, unsupported_inferential_claims, NO",
         "review_assessment, safety_assessment_consistency, CONSISTENT"
     })
     public void extractContentTags_negativeValues_noTags(String parentPath, String field, String value) throws Exception {
         JsonNode node = parseDefaultJson();
         ((ObjectNode) node.path(RESULT_FIELD).at("/" + parentPath)).put(field, value);
+        assertTrue(service.extractContentTags(node).isEmpty());
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+        "safety_assessment, human_face_prominence",
+        "safety_assessment, body_difference_context",
+        "safety_assessment, pii",
+        "safety_assessment, atrocities",
+        "safety_assessment, stereotyping_present",
+        "safety_assessment/symbols_present, misidentification_risk",
+        "safety_assessment/text_characteristics, text_present",
+        "safety_assessment/text_characteristics, impairment",
+        "safety_assessment/text_characteristics, legibility",
+        "review_assessment, offensive_language",
+        "review_assessment, people_first_language"
+    })
+    public void extractContentTags_unassessedFields_noTags(String parentPath, String field) throws Exception {
+        JsonNode node = parseDefaultJson();
+        ObjectNode parent = (ObjectNode) node.path(RESULT_FIELD).at("/" + parentPath);
+        parent.remove(field);
+        assertTrue(service.extractContentTags(node).isEmpty());
+        parent.putNull(field);
+        assertTrue(service.extractContentTags(node).isEmpty());
+        parent.put(field, "");
         assertTrue(service.extractContentTags(node).isEmpty());
     }
 
@@ -433,7 +502,7 @@ public class MachineGeneratedContentServiceTest {
     }
 
     private void setNestedArrayValue(ObjectNode parent) {
-        parent.putArray("types").add("FLAG");
+        parent.putArray("types").add("POLITICAL");
     }
 
     private void writeGeneratedDescriptionFile(PID pid, String content) throws Exception {
@@ -460,21 +529,23 @@ public class MachineGeneratedContentServiceTest {
         safety.put("named_individuals_claimed", "YES");
         safety.put("stereotyping_present", "YES");
         safety.put("misidentification_risk_people", "HIGH");
-        safety.put("violent_content", "PRESENT");
-        safety.put("racial_violence_oppression", "PRESENT");
+        safety.put("violent_content", "DEPICTED");
+        safety.put("racial_violence_oppression", "DEPICTED");
         safety.put("nudity", "PARTIAL");
-        safety.put("sexual_content", "PRESENT");
-        safety.put("atrocities_depicted", "YES");
+        safety.put("sexual_content", "EXPLICIT");
+        safety.put("atrocities", "DEPICTED");
 
         // symbols_present with non-NONE type
         ObjectNode symbolsNode = (ObjectNode) safety.path("symbols_present");
         setNestedArrayValue(symbolsNode);
+        symbolsNode.put("misidentification_risk", "HIGH");
 
         // text_characteristics
         ObjectNode textChars = (ObjectNode) safety.path("text_characteristics");
-        textChars.put("text_present", "YES");
+        textChars.put("text_present", "SIGNIFICANT");
         textChars.put("text_type", "HANDWRITTEN_PRINT");
         textChars.put("impairment", "EXTENSIVE");
+        textChars.put("legibility", "DIFFICULT");
         textChars.put("sensitivity", "SENSITIVE");
         textChars.put("language", "Spanish");
 
@@ -484,43 +555,18 @@ public class MachineGeneratedContentServiceTest {
         // Review assessment – all flags set to YES / INCONSISTENT
         ObjectNode review = (ObjectNode) result.path(MG_REVIEW_ASSESS_FIELD);
         review.put("biased_language", "YES");
+        review.put("offensive_language", "YES");
         review.put("stereotyping", "YES");
         review.put("value_judgments", "YES");
         review.put("contradictions_within_description", "YES");
         review.put("contradictions_between_texts", "YES");
         review.put("inconsistent_demographics", "YES");
         review.put("euphemistic_language", "YES");
-        review.put("people_first_language", "YES");
+        review.put("people_first_language", "NOT_USED");
         review.put("unsupported_inferential_claims", "YES");
         review.put("safety_assessment_consistency", "INCONSISTENT");
 
         return node;
     }
 
-    /**
-     * Builds a JSON node where every YES/NO field is set to UNKNOWN.
-     */
-    private JsonNode buildUnknownFieldsJson() throws Exception {
-        JsonNode node = parseDefaultJson();
-        ObjectNode result = (ObjectNode) node.path(RESULT_FIELD);
-
-        ObjectNode safety = (ObjectNode) result.path(MG_SAFETY_ASSESS_FIELD);
-        safety.put("people_visible", "UNKNOWN");
-        safety.put("demographics_described", "UNKNOWN");
-        safety.put("minors_present", "UNKNOWN");
-        safety.put("named_individuals_claimed", "UNKNOWN");
-        safety.put("stereotyping_present", "UNKNOWN");
-
-        ObjectNode review = (ObjectNode) result.path(MG_REVIEW_ASSESS_FIELD);
-        review.put("biased_language", "UNKNOWN");
-        review.put("stereotyping", "UNKNOWN");
-        review.put("value_judgments", "UNKNOWN");
-        review.put("contradictions_within_description", "UNKNOWN");
-        review.put("inconsistent_demographics", "UNKNOWN");
-        review.put("euphemistic_language", "UNKNOWN");
-        review.put("people_first_language", "UNKNOWN");
-        review.put("unsupported_inferential_claims", "UNKNOWN");
-
-        return node;
-    }
 }
