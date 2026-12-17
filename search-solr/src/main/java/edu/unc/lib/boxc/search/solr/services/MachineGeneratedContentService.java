@@ -29,6 +29,9 @@ public class MachineGeneratedContentService {
     public static final String MG_SAFETY_ASSESS_FIELD = "safety_assessment";
     public static final String MG_REVIEW_ASSESS_FIELD = "review_assessment";
     public static final String MG_PEOPLE_VISIBLE = "people_visible";
+    public static final String MG_HUMAN_FACE_PROMINENCE = "human_face_prominence";
+    public static final String MG_BODY_DIFFERENCE_CONTEXT = "body_difference_context";
+    public static final String MG_PII = "pii";
     public static final String MG_DEMOGRAPHICS = "demographics";
     public static final String MG_MISID_RISK = "misidentification_risk_people";
     public static final String MG_MINORS_PRESENT = "minors_present";
@@ -43,6 +46,7 @@ public class MachineGeneratedContentService {
     public static final String MG_IMAGE_QUALITY = "image_quality";
     public static final String MG_TEXT_PRESENT = "text_present";
     public static final String MG_TEXT_HANDWRITTEN = "text_handwritten";
+    public static final String MG_TEXT_IMPAIRMENT = "text_impairment";
     public static final String MG_TEXT_SENSITIVE = "text_sensitive";
     public static final String MG_TEXT_LANGUAGE = "text_language";
 
@@ -209,6 +213,9 @@ public class MachineGeneratedContentService {
             addNoneBasedTag(tags, safetyNode, "racial_violence_oppression", MG_RACIAL_OPPRESSION);
             addNoneBasedTag(tags, safetyNode, "nudity", MG_NUDITY);
             addNoneBasedTag(tags, safetyNode, "sexual_content", MG_SEXUAL);
+            addNoneBasedTag(tags, safetyNode, "human_face_prominence", MG_HUMAN_FACE_PROMINENCE);
+            addNoneBasedTag(tags, safetyNode, "body_difference_context", MG_BODY_DIFFERENCE_CONTEXT);
+            addNoneBasedTag(tags, safetyNode, "pii", MG_PII);
 
             // symbols_present: add tag unless types contains "NONE"
             JsonNode typesNode = safetyNode.path("symbols_present").path("types");
@@ -232,6 +239,12 @@ public class MachineGeneratedContentService {
             if (!textCharsNode.isMissingNode()) {
                 // text_present: YES/NO/UNKNOWN field
                 addYesNoTag(tags, textCharsNode, "text_present", MG_TEXT_PRESENT);
+
+                // impairment: NONE and N/A indicate no assessed text impairment
+                JsonNode impairmentNode = textCharsNode.path("impairment");
+                if (!"N/A".equalsIgnoreCase(impairmentNode.asText())) {
+                    addNoneBasedTag(tags, textCharsNode, "impairment", MG_TEXT_IMPAIRMENT);
+                }
 
                 // text_sensitive: add if sensitivity indicates sensitive text is present
                 JsonNode textSensitiveNode = textCharsNode.path("sensitivity");
