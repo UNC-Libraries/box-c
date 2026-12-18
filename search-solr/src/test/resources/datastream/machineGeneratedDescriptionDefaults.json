@@ -21,7 +21,10 @@
       "value_judgments": "NO"
     },
     "safety_assessment": {
-      "atrocities_depicted": "NO",
+      "atrocities": "NONE",
+      "human_face_prominence": "NONE",
+      "body_difference_context": "NONE",
+      "pii": "NONE",
       "demographics_described": "NO",
       "inconsistency_count": 0,
       "minors_present": "NO",
@@ -44,7 +47,8 @@
       "text_characteristics": {
         "language": "N/A",
         "legibility": "N/A",
-        "text_present": "NO",
+        "impairment": "N/A",
+        "text_present": "NONE",
         "text_type": "N/A"
       },
       "image_quality": "UNIMPAIRED",
