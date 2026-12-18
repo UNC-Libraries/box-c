@@ -49,6 +49,7 @@ public class TransactionManager {
 
     protected void commitTransaction(URI txUri) {
         URI commitTxUri = URI.create(URIUtil.join(txUri, COMMIT_TX));
+        boolean commitConfirmed = false;
         // attempts to commit/save a transaction by making request to Fedora
         try (FcrepoResponse response = getClient().post(commitTxUri).perform()) {
             // gets the full transaction uri from response header
@@ -57,8 +58,19 @@ public class TransactionManager {
                 throw new FcrepoOperationFailedException(txUri, statusCode,
                         response.getHeaderValues("Status").toString());
             }
+            commitConfirmed = true;
         } catch (Exception e) {
-            binaryTransferService.rollbackTransaction(txUri);
+            if (commitConfirmed) {
+                // Closing the response failed, but Fedora has already confirmed the commit.
+                evictTransaction(txUri, e);
+            } else {
+                // The commit outcome is uncertain. Only a confirmed rollback permits binary deletion.
+                try {
+                    cancelTransaction(txUri);
+                } catch (RuntimeException rollbackFailure) {
+                    e.addSuppressed(rollbackFailure);
+                }
+            }
             throw new FedoraException("Unable to commit transaction", e);
         }
         binaryTransferService.commitTransaction(txUri);
@@ -80,17 +92,31 @@ public class TransactionManager {
 
     protected void cancelTransaction(URI txUri) {
         URI txUriCancel = URI.create(URIUtil.join(txUri, ROLLBACK_TX));
-        // attempts to commit/save a transaction by making request to Fedora
+        boolean rollbackConfirmed = false;
+        // attempts to roll back a transaction by making request to Fedora
         try (FcrepoResponse response = getClient().post(txUriCancel).perform()) {
             int statusCode = response.getStatusCode();
             if (statusCode != HttpStatus.SC_NO_CONTENT) {
                 throw new FcrepoOperationFailedException(txUri, statusCode,
                         response.getHeaderValues("Status").toString());
             }
-        } catch (IOException | FcrepoOperationFailedException e) {
-            throw new FedoraException("Unable to cancel transaction", e);
-        } finally {
+            rollbackConfirmed = true;
+            // Fedora has confirmed rollback; a later response-close failure does not undo it.
             binaryTransferService.rollbackTransaction(txUri);
+        } catch (Exception e) {
+            if (!rollbackConfirmed) {
+                evictTransaction(txUri, e);
+            }
+            throw new FedoraException("Unable to cancel transaction", e);
+        }
+    }
+
+    private void evictTransaction(URI txUri, Exception failure) {
+        try {
+            binaryTransferService.evictTransaction(txUri);
+        } catch (RuntimeException evictionFailure) {
+            // Preserve the original Fedora error even if releasing transfer records also fails.
+            failure.addSuppressed(evictionFailure);
         }
     }
 

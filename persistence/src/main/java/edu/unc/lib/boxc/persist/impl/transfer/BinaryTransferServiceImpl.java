@@ -80,6 +80,11 @@ public class BinaryTransferServiceImpl implements BinaryTransferService {
 
     @Override
     public void commitTransaction(URI txUri) {
+        evictTransaction(txUri);
+    }
+
+    @Override
+    public void evictTransaction(URI txUri) {
         txTransferCache.remove(txUri.toString());
     }
 
