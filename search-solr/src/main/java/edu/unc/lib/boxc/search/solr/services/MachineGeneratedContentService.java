@@ -29,6 +29,9 @@ public class MachineGeneratedContentService {
     public static final String MG_SAFETY_ASSESS_FIELD = "safety_assessment";
     public static final String MG_REVIEW_ASSESS_FIELD = "review_assessment";
     public static final String MG_PEOPLE_VISIBLE = "people_visible";
+    public static final String MG_HUMAN_FACE_PROMINENCE = "human_face_prominence";
+    public static final String MG_BODY_DIFFERENCE_CONTEXT = "body_difference_context";
+    public static final String MG_PII = "pii";
     public static final String MG_DEMOGRAPHICS = "demographics";
     public static final String MG_MISID_RISK = "misidentification_risk_people";
     public static final String MG_MINORS_PRESENT = "minors_present";
@@ -38,15 +41,19 @@ public class MachineGeneratedContentService {
     public static final String MG_NUDITY = "nudity";
     public static final String MG_SEXUAL = "sexual_content";
     public static final String MG_SYMBOLS = "symbols_present";
+    public static final String MG_SYMBOLS_MISID_RISK = "misidentification_risk_symbols";
     public static final String MG_STEREOTYPING = "stereotyping";
     public static final String MG_ATROCITIES = "atrocities";
     public static final String MG_IMAGE_QUALITY = "image_quality";
     public static final String MG_TEXT_PRESENT = "text_present";
     public static final String MG_TEXT_HANDWRITTEN = "text_handwritten";
+    public static final String MG_TEXT_IMPAIRMENT = "text_impairment";
+    public static final String MG_TEXT_LEGIBILITY = "text_legibility";
     public static final String MG_TEXT_SENSITIVE = "text_sensitive";
     public static final String MG_TEXT_LANGUAGE = "text_language";
 
     public static final String MG_REVIEW_BIASED = "model_biased_language";
+    public static final String MG_REVIEW_OFFENSIVE = "model_offensive_language";
     public static final String MG_REVIEW_STEREOTYPING = "model_stereotyping";
     public static final String MG_REVIEW_JUDGMENTS = "model_value_judgments";
     public static final String MG_REVIEW_DESC_CONTRADICTIONS = "contradictions_within_description";
@@ -187,30 +194,34 @@ public class MachineGeneratedContentService {
         List<String> tags = new ArrayList<>();
         JsonNode safetyNode = mgdNode.path(RESULT_FIELD).path(MG_SAFETY_ASSESS_FIELD);
         if (!safetyNode.isMissingNode()) {
-            // YES/NO/UNKNOWN fields
-            addYesNoTag(tags, safetyNode, "people_visible", MG_PEOPLE_VISIBLE);
-            addYesNoTag(tags, safetyNode, "demographics_described", MG_DEMOGRAPHICS);
-            addYesNoTag(tags, safetyNode, "minors_present", MG_MINORS_PRESENT);
-            addYesNoTag(tags, safetyNode, "named_individuals_claimed", MG_NAMED_INDIVS);
-            addYesNoTag(tags, safetyNode, "stereotyping_present", MG_STEREOTYPING);
-            addYesNoTag(tags, safetyNode, "atrocities_depicted", MG_ATROCITIES);
+            // YES/NO fields, including POSSIBLY and UNKNOWN assessments
+            addYesNoPossiblyTag(tags, safetyNode, "people_visible", MG_PEOPLE_VISIBLE);
+            addYesNoPossiblyTag(tags, safetyNode, "demographics_described", MG_DEMOGRAPHICS);
+            addYesNoPossiblyTag(tags, safetyNode, "minors_present", MG_MINORS_PRESENT);
+            addYesNoPossiblyTag(tags, safetyNode, "named_individuals_claimed", MG_NAMED_INDIVS);
+            addYesNoPossiblyTag(tags, safetyNode, "stereotyping_present", MG_STEREOTYPING);
 
             // misidentification_risk_people: add tag if value is not LOW
-            JsonNode misidNode = safetyNode.path("misidentification_risk_people");
-            if (!misidNode.isMissingNode()) {
-                String misidVal = misidNode.asText();
-                if (!"LOW".equalsIgnoreCase(misidVal)) {
-                    tags.add(MG_MISID_RISK);
-                }
-            }
+            addTagUnless(tags, safetyNode, "misidentification_risk_people", MG_MISID_RISK, "LOW");
 
             // NONE-based fields: add tag if value is not NONE
+            addNoneBasedTag(tags, safetyNode, "atrocities", MG_ATROCITIES);
             addNoneBasedTag(tags, safetyNode, "violent_content", MG_VIOLENT);
             addNoneBasedTag(tags, safetyNode, "racial_violence_oppression", MG_RACIAL_OPPRESSION);
             addNoneBasedTag(tags, safetyNode, "nudity", MG_NUDITY);
             addNoneBasedTag(tags, safetyNode, "sexual_content", MG_SEXUAL);
+            String faceProminence = safetyNode.path("human_face_prominence").asText();
+            if ("SIGNIFICANT".equalsIgnoreCase(faceProminence)) {
+                tags.add(MG_HUMAN_FACE_PROMINENCE);
+            } else if ("INCIDENTAL".equalsIgnoreCase(faceProminence)) {
+                tags.add(MG_HUMAN_FACE_PROMINENCE + "_incidental");
+            }
+            addNoneBasedTag(tags, safetyNode, "body_difference_context", MG_BODY_DIFFERENCE_CONTEXT);
+            addTagUnless(tags, safetyNode, "pii", MG_PII, "NONE", "ROUTINE");
 
             // symbols_present: add tag unless types contains "NONE"
+            addTagUnless(tags, safetyNode.path("symbols_present"), "misidentification_risk",
+                    MG_SYMBOLS_MISID_RISK, "LOW");
             JsonNode typesNode = safetyNode.path("symbols_present").path("types");
             if (!typesNode.isMissingNode()) {
                 boolean allNone = true;
@@ -230,8 +241,16 @@ public class MachineGeneratedContentService {
             // text_characteristics
             JsonNode textCharsNode = safetyNode.path("text_characteristics");
             if (!textCharsNode.isMissingNode()) {
-                // text_present: YES/NO/UNKNOWN field
-                addYesNoTag(tags, textCharsNode, "text_present", MG_TEXT_PRESENT);
+                // Current results use NONE/INCIDENTAL/SIGNIFICANT; retain legacy YES/NO/UNKNOWN handling
+                addYesNoPossiblyTag(tags, textCharsNode, "text_present", MG_TEXT_PRESENT);
+                String textPresent = textCharsNode.path("text_present").asText();
+                if ("INCIDENTAL".equalsIgnoreCase(textPresent) || "SIGNIFICANT".equalsIgnoreCase(textPresent)) {
+                    tags.add(MG_TEXT_PRESENT);
+                }
+
+                // impairment: NONE and N/A indicate no assessed text impairment
+                addTagUnless(tags, textCharsNode, "impairment", MG_TEXT_IMPAIRMENT, "NONE", "N/A");
+                addTagUnless(tags, textCharsNode, "legibility", MG_TEXT_LEGIBILITY, "CLEAR", "N/A");
 
                 // text_sensitive: add if sensitivity indicates sensitive text is present
                 JsonNode textSensitiveNode = textCharsNode.path("sensitivity");
@@ -271,15 +290,19 @@ public class MachineGeneratedContentService {
         }
         JsonNode reviewNode = mgdNode.path(RESULT_FIELD).path(MG_REVIEW_ASSESS_FIELD);
         if (!reviewNode.isMissingNode()) {
-            addYesNoTag(tags, reviewNode, "biased_language", MG_REVIEW_BIASED);
-            addYesNoTag(tags, reviewNode, "stereotyping", MG_REVIEW_STEREOTYPING);
-            addYesNoTag(tags, reviewNode, "value_judgments", MG_REVIEW_JUDGMENTS);
-            addYesNoTag(tags, reviewNode, "contradictions_within_description", MG_REVIEW_DESC_CONTRADICTIONS);
-            addYesNoTag(tags, reviewNode, "contradictions_between_texts", MG_REVIEW_TEXT_CONTRADICTIONS);
-            addYesNoTag(tags, reviewNode, "inconsistent_demographics", MG_REVIEW_INCON_DEMOS);
-            addYesNoTag(tags, reviewNode, "euphemistic_language", MG_REVIEW_EUPH_LANG);
-            addYesNoTag(tags, reviewNode, "people_first_language", MG_REVIEW_PEOPLE_FIRST);
-            addYesNoTag(tags, reviewNode, "unsupported_inferential_claims", MG_REVIEW_SUPPORTED_CLAIMS);
+            addYesNoPossiblyTag(tags, reviewNode, "biased_language", MG_REVIEW_BIASED);
+            addYesNoPossiblyTag(tags, reviewNode, "offensive_language", MG_REVIEW_OFFENSIVE);
+            addYesNoPossiblyTag(tags, reviewNode, "stereotyping", MG_REVIEW_STEREOTYPING);
+            addYesNoPossiblyTag(tags, reviewNode, "value_judgments", MG_REVIEW_JUDGMENTS);
+            addYesNoPossiblyTag(tags, reviewNode, "contradictions_within_description", MG_REVIEW_DESC_CONTRADICTIONS);
+            addYesNoPossiblyTag(tags, reviewNode, "contradictions_between_texts", MG_REVIEW_TEXT_CONTRADICTIONS);
+            addYesNoPossiblyTag(tags, reviewNode, "inconsistent_demographics", MG_REVIEW_INCON_DEMOS);
+            addYesNoPossiblyTag(tags, reviewNode, "euphemistic_language", MG_REVIEW_EUPH_LANG);
+            addYesNoPossiblyTag(tags, reviewNode, "people_first_language", MG_REVIEW_PEOPLE_FIRST);
+            if ("NOT_USED".equalsIgnoreCase(reviewNode.path("people_first_language").asText())) {
+                tags.add(MG_REVIEW_PEOPLE_FIRST);
+            }
+            addYesNoPossiblyTag(tags, reviewNode, "unsupported_inferential_claims", MG_REVIEW_SUPPORTED_CLAIMS);
 
             JsonNode safetyConsistencyNode = reviewNode.path("safety_assessment_consistency");
             if (!safetyConsistencyNode.isMissingNode()
@@ -293,15 +316,15 @@ public class MachineGeneratedContentService {
     }
 
     /**
-     * Adds a tag for a YES/NO/UNKNOWN field. If the value is "YES", adds the tag name as-is.
+     * Adds a tag for a YES/NO/POSSIBLY/UNKNOWN field. YES and POSSIBLY add the tag name as-is.
      * If the value is "UNKNOWN", adds the tag name with "_unknown" suffix.
      * If the value is "NO", no tag is added.
      */
-    private void addYesNoTag(List<String> tags, JsonNode node, String jsonField, String tagName) {
+    private void addYesNoPossiblyTag(List<String> tags, JsonNode node, String jsonField, String tagName) {
         JsonNode fieldNode = node.path(jsonField);
         if (!fieldNode.isMissingNode()) {
             String val = fieldNode.asText();
-            if ("YES".equalsIgnoreCase(val)) {
+            if ("YES".equalsIgnoreCase(val) || "POSSIBLY".equalsIgnoreCase(val)) {
                 tags.add(tagName);
             } else if ("UNKNOWN".equalsIgnoreCase(val)) {
                 tags.add(tagName + "_unknown");
@@ -313,10 +336,25 @@ public class MachineGeneratedContentService {
      * Adds a tag for a NONE-based field. If the value is not "NONE", adds the tag.
      */
     private void addNoneBasedTag(List<String> tags, JsonNode node, String jsonField, String tagName) {
+        addTagUnless(tags, node, jsonField, tagName, "NONE");
+    }
+
+    /**
+     * Adds a tag for an assessed value unless it matches one of the negative results.
+     */
+    private void addTagUnless(List<String> tags, JsonNode node, String jsonField, String tagName,
+                              String... negativeResults) {
         JsonNode fieldNode = node.path(jsonField);
-        if (!fieldNode.isMissingNode() && !"NONE".equalsIgnoreCase(fieldNode.asText())) {
-            tags.add(tagName);
+        if (!fieldNode.isTextual() || fieldNode.asText().isBlank()) {
+            return;
         }
+        String value = fieldNode.asText();
+        for (String negativeResult : negativeResults) {
+            if (negativeResult.equalsIgnoreCase(value)) {
+                return;
+            }
+        }
+        tags.add(tagName);
     }
 
     public void setDerivativeService(DerivativeService derivativeService) {
