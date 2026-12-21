@@ -17,6 +17,7 @@ import edu.unc.lib.boxc.model.api.services.RepositoryObjectFactory;
 import edu.unc.lib.boxc.model.fcrepo.ids.DatastreamPids;
 import edu.unc.lib.boxc.operations.impl.versioning.VersionedDatastreamService;
 import edu.unc.lib.boxc.operations.jms.OperationsMessageSender;
+import edu.unc.lib.boxc.operations.jms.datastreams.DatastreamDeleteRequest;
 import edu.unc.lib.boxc.operations.jms.datastreams.DatastreamUpdateRequest;
 import edu.unc.lib.boxc.operations.jms.indexing.IndexingPriority;
 import org.apache.commons.io.IOUtils;
@@ -91,7 +92,7 @@ public class DatastreamUpdateServiceTest {
     }
 
     @Test
-    public void testNoPermissionToUpdateDatastream() {
+    public void testUpdateDatastreamTextNoPermission() {
         var request = new DatastreamUpdateRequest();
         request.setAgent(agent);
         request.setText(DATASTREAM_TEXT);
@@ -107,7 +108,7 @@ public class DatastreamUpdateServiceTest {
     }
 
     @Test
-    public void testSetsNewDatastreamText() throws IOException {
+    public void testUpdateDatastreamTextSetsNewDatastreamText() throws IOException {
         var fullDescPid = DatastreamPids.getFullDescriptionPid(pid);
         var request = new DatastreamUpdateRequest();
         request.setAgent(agent);
@@ -143,7 +144,7 @@ public class DatastreamUpdateServiceTest {
     }
 
     @Test
-    public void testNoMessageSending() throws IOException {
+    public void testUpdateDatastreamTextNoMessageSending() throws IOException {
         var fullDescPid = DatastreamPids.getFullDescriptionPid(pid);
         service.setSendsMessages(false);
 
@@ -172,7 +173,7 @@ public class DatastreamUpdateServiceTest {
     }
 
     @Test
-    public void invalidDatastreamTypeTest() {
+    public void testUpdateDatastreamTextInvalidDatastreamTypeTest() {
         var request = new DatastreamUpdateRequest();
         request.setAgent(agent);
         request.setText(DATASTREAM_TEXT);
@@ -185,7 +186,7 @@ public class DatastreamUpdateServiceTest {
     }
 
     @Test
-    public void testSetsBlankTextDeletesRelationship() {
+    public void testUpdateDatastreamTextSetsBlankTextDeletesRelationship() {
         var transcriptPid = DatastreamPids.getTranscriptPid(pid);
         var request = new DatastreamUpdateRequest();
         request.setAgent(agent);
@@ -202,5 +203,61 @@ public class DatastreamUpdateServiceTest {
 
         service.updateDatastreamText(request);
         verify(repositoryObjectFactory).deleteProperty(eq(fileObject), eq(Cdr.hasTranscript));
+    }
+
+    @Test
+    public void testDeleteDatastreamNoPermission() {
+        var request = new DatastreamDeleteRequest();
+        request.setAgent(agent);
+        request.setPidString(pidString);
+        request.setDatastreamType(DatastreamType.TRANSCRIPT);
+
+        doThrow(new AccessRestrictionException("Access Denied")).when(aclService)
+                .assertHasAccess(any(), eq(pid), any(), eq(Permission.editDescription));
+
+        assertThrows(AccessRestrictionException.class, () -> service.deleteDatastream(request));
+        verifyNoInteractions(repositoryObjectFactory, versioningService, operationsMessageSender);
+    }
+
+    @Test
+    public void testDeleteDatastreamDeletesDatastream() {
+        var request = new DatastreamDeleteRequest();
+        request.setAgent(agent);
+        request.setPidString(pidString);
+        request.setDatastreamType(FULL_DESCRIPTION);
+        when(repositoryObjectLoader.getFileObject(eq(pid))).thenReturn(fileObject);
+
+        service.deleteDatastream(request);
+        var fullDescDatastreamPid = DatastreamPids.getDatastreamPid(pid, FULL_DESCRIPTION);
+        verify(versioningService).deleteAndRecordLatestVersion(eq(fullDescDatastreamPid));
+        // Verify operation message
+        verify(operationsMessageSender).sendUpdateDescriptionOperation(eq("test_user"), anyList(), eq(IndexingPriority.normal));
+    }
+
+    @Test
+    public void testDeleteDatastreamNoMessageSending() {
+        service.setSendsMessages(false);
+        var request = new DatastreamDeleteRequest();
+        request.setAgent(agent);
+        request.setPidString(pidString);
+        request.setDatastreamType(FULL_DESCRIPTION);
+        when(repositoryObjectLoader.getFileObject(eq(pid))).thenReturn(fileObject);
+
+        service.deleteDatastream(request);
+        var fullDescDatastreamPid = DatastreamPids.getDatastreamPid(pid, FULL_DESCRIPTION);
+        verify(versioningService).deleteAndRecordLatestVersion(eq(fullDescDatastreamPid));
+        verify(operationsMessageSender, never()).sendUpdateDescriptionOperation(any(), anyList(), any());
+    }
+
+    @Test
+    public void testDeleteDatastreamInvalidDatastreamType() {
+        var request = new DatastreamDeleteRequest();
+        request.setAgent(agent);
+        request.setPidString(pidString);
+        request.setDatastreamType(DatastreamType.AUDIO_ACCESS_COPY);
+
+        assertThrows(IllegalArgumentException.class, () -> service.deleteDatastream(request));
+
+        verifyNoInteractions(repositoryObjectFactory, versioningService, operationsMessageSender);
     }
 }

@@ -3,7 +3,6 @@ package edu.unc.lib.boxc.operations.impl.datastreams;
 import edu.unc.lib.boxc.auth.api.Permission;
 import edu.unc.lib.boxc.auth.api.services.AccessControlService;
 import edu.unc.lib.boxc.model.api.DatastreamType;
-import edu.unc.lib.boxc.model.api.ids.PID;
 import edu.unc.lib.boxc.model.api.objects.BinaryObject;
 import edu.unc.lib.boxc.model.api.objects.RepositoryObjectLoader;
 import edu.unc.lib.boxc.model.api.rdf.Cdr;
@@ -12,6 +11,7 @@ import edu.unc.lib.boxc.model.fcrepo.ids.DatastreamPids;
 import edu.unc.lib.boxc.model.fcrepo.ids.PIDs;
 import edu.unc.lib.boxc.operations.impl.versioning.VersionedDatastreamService;
 import edu.unc.lib.boxc.operations.jms.OperationsMessageSender;
+import edu.unc.lib.boxc.operations.jms.datastreams.DatastreamDeleteRequest;
 import edu.unc.lib.boxc.operations.jms.datastreams.DatastreamUpdateRequest;
 import edu.unc.lib.boxc.operations.jms.indexing.IndexingPriority;
 import org.apache.jena.rdf.model.Property;
@@ -71,6 +71,25 @@ public class DatastreamUpdateService {
         }
 
         return datastreamBinary;
+    }
+
+    public void deleteDatastream(DatastreamDeleteRequest request) {
+        var pid = PIDs.get(request.getPidString());
+        var datastreamType = request.getDatastreamType();
+        validateDatastreamType(datastreamType);
+
+        aclService.assertHasAccess("User does not have permission to update datastream text",
+                pid, request.getAgent().getPrincipals(), Permission.editDescription);
+
+        var fileObj = repositoryObjectLoader.getFileObject(pid);
+        var datastreamPid = DatastreamPids.getDatastreamPid(pid, datastreamType);
+
+        versionedDatastreamService.deleteAndRecordLatestVersion(datastreamPid);
+
+        if (sendsMessages) {
+            operationsMessageSender.sendUpdateDescriptionOperation(
+                    request.getAgent().getUsername(), Collections.singletonList(fileObj.getPid()), IndexingPriority.normal);
+        }
     }
 
     private void validateDatastreamType(DatastreamType type) {

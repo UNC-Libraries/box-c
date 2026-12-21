@@ -1,6 +1,6 @@
 package edu.unc.lib.boxc.operations.impl.versioning;
 
-import static edu.unc.lib.boxc.model.api.DatastreamType.ALT_TEXT;
+import static edu.unc.lib.boxc.model.api.ids.RepositoryPathConstants.FCR_TOMBSTONE;
 import static edu.unc.lib.boxc.model.fcrepo.ids.DatastreamPids.getDatastreamHistoryPid;
 import static org.slf4j.LoggerFactory.getLogger;
 
@@ -13,8 +13,10 @@ import java.time.Instant;
 import java.util.Date;
 import java.util.concurrent.locks.Lock;
 
+import edu.unc.lib.boxc.common.util.URIUtil;
 import edu.unc.lib.boxc.fcrepo.exceptions.OptimisticLockException;
 import edu.unc.lib.boxc.model.api.DatastreamType;
+import edu.unc.lib.boxc.model.fcrepo.services.DerivativeService;
 import edu.unc.lib.boxc.operations.api.exceptions.StateUnmodifiedException;
 import edu.unc.lib.boxc.persist.impl.InputStreamDigestUtil;
 import org.apache.commons.lang3.StringUtils;
@@ -51,6 +53,7 @@ public class VersionedDatastreamService {
     private RepositoryObjectFactory repoObjFactory;
     private BinaryTransferService transferService;
     private TransactionManager transactionManager;
+    private DerivativeService derivativeService;
     private static final PidLockManager lockManager = PidLockManager.getDefaultPidLockManager();
 
     /**
@@ -105,6 +108,42 @@ public class VersionedDatastreamService {
         }
     }
 
+    /**
+     * Records latest version to datastream history and deletes the datastream file
+     * @param dsPid PID of the datastream that is to be deleted
+     */
+    public void deleteAndRecordLatestVersion(PID dsPid) {
+        BinaryTransferSession session = null;
+        FedoraTransaction tx = null;
+        try {
+            BinaryObject dsObj = repoObjLoader.getBinaryObject(dsPid);
+            // Get a session for transferring the binary and its history
+            session = transferService.getSession(dsObj);
+            tx = transactionManager.startTransaction();
+            log.debug("Adding history for datastream {}", dsPid);
+            // Add the current head version to the history log
+            updateDatastreamHistory(session, dsObj);
+            // have session delete head version of the file at the binary path
+            var datastreamUri = getDatastreamFileUri(dsPid, dsObj);
+            session.delete(datastreamUri);
+            // have session delete tombstone
+            session.delete(getDatastreamTombstoneUri(datastreamUri));
+        } catch (Exception e) {
+            if (tx != null) {
+                tx.cancelAndIgnore();
+            }
+            throw e;
+        } finally {
+            if (tx != null) {
+                tx.close();
+            }
+            // Only close the transfer session if it was created within this method call
+            if (session != null) {
+                session.close();
+            }
+        }
+    }
+
     // Throws an OptimisticLockException if the binary has been modified after the locking timestamp in the newVersion
     private void checkOptimisticLock(BinaryObject dsObj, DatastreamVersion newVersion) {
         if (dsObj != null && newVersion.getUnmodifiedSince() != null) {
@@ -150,6 +189,16 @@ public class VersionedDatastreamService {
         } catch (NotFoundException e) {
             return null;
         }
+    }
+
+    private URI getDatastreamFileUri(PID dsPid, BinaryObject dsObj) {
+        var datastreamType = DatastreamType.getByIdentifier(dsPid.getId());
+        var filepath = derivativeService.getDerivativePath(dsObj.getPid(), datastreamType);
+        return filepath.toUri();
+    }
+
+    private URI getDatastreamTombstoneUri(URI datastreamObjUri) {
+        return URI.create(URIUtil.join(datastreamObjUri, FCR_TOMBSTONE));
     }
 
     /**
@@ -273,6 +322,10 @@ public class VersionedDatastreamService {
 
     public void setTransactionManager(TransactionManager transactionManager) {
         this.transactionManager = transactionManager;
+    }
+
+    public void setDerivativeService(DerivativeService derivativeService) {
+        this.derivativeService = derivativeService;
     }
 
     /**
