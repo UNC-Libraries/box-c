@@ -9,6 +9,7 @@
         <property name="repositoryObjectFactory" ref="repositoryObjectFactory" />
         <property name="binaryTransferService" ref="binaryTransferService" />
         <property name="transactionManager" ref="transactionManager" />
+        <property name="fcrepoClient" ref="fcrepoClient" />
     </bean>
 
     <bean id="updateDescriptionService" class="edu.unc.lib.boxc.operations.impl.edit.UpdateDescriptionService" >

@@ -56,7 +56,7 @@ public class DatastreamUpdateService {
         var resource = fileObj.getResource();
         if (resource != null && resource.hasProperty(property)) {
             if (text.isBlank()) {
-                // this is a delete request
+                // this is a blanking request
                 repositoryObjectFactory.deleteProperty(fileObj, property);
             }
             log.debug("Successfully updated {} for {}", datastreamType.getId(), fileObj.getPid());
@@ -85,6 +85,12 @@ public class DatastreamUpdateService {
         var datastreamPid = DatastreamPids.getDatastreamPid(pid, datastreamType);
 
         versionedDatastreamService.deleteAndRecordLatestVersion(datastreamPid);
+
+        var resource = fileObj.getResource();
+        var property = getProperty(datastreamType);
+        if (resource != null && resource.hasProperty(property)) {
+            repositoryObjectFactory.deleteProperty(fileObj, property);
+        }
 
         if (sendsMessages) {
             operationsMessageSender.sendUpdateDescriptionOperation(

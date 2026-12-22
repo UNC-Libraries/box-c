@@ -26,6 +26,7 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -113,6 +114,41 @@ public class DatastreamUpdateControllerTest {
         mockMvc.perform(post("/edit/datastreamText/{id}/{datastreamType}", pid.getId(), "badDatastream")
                         .contentType(MediaType.APPLICATION_FORM_URLENCODED)
                         .param("datastreamText", text))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void testDeleteDatastream() throws Exception {
+        var result = mockMvc.perform(delete("/edit/datastreamText/{id}/{datastreamType}", pid.getId(), "alt_text"))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType(MediaType.APPLICATION_JSON))
+                .andReturn();
+
+        Map<String, Object> respMap = MvcTestHelpers.getMapFromResponse(result);
+        assertEquals("delete_alt_text", respMap.get("action"));
+        assertEquals(pid.getId(), respMap.get("pid"));
+
+        // Verify that the service was called with the correct AltTextUpdateRequest
+        verify(service).deleteDatastream(argThat(request ->
+                request.getPidString().equals(pid.getId()) && request.getDatastreamType().equals(DatastreamType.ALT_TEXT)
+        ));
+
+    }
+
+    @Test
+    void testDeleteDatastreamFailsPermissionCheck() throws Exception {
+        doThrow(new AccessRestrictionException("Access Denied"))
+                .when(service).deleteDatastream(any());
+        mockMvc.perform(delete("/edit/datastreamText/{id}/{datastreamType}", pid.getId(), "altText"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void testDeleteDatastreamInvalidDatastream() throws Exception {
+        doThrow(new IllegalArgumentException("Invalid datastream"))
+                .when(service).deleteDatastream(any());
+
+        mockMvc.perform(delete("/edit/datastreamText/{id}/{datastreamType}", pid.getId(), "invalid_datastream"))
                 .andExpect(status().isBadRequest());
     }
 }

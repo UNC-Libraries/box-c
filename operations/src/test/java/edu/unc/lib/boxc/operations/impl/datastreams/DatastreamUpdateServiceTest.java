@@ -221,6 +221,26 @@ public class DatastreamUpdateServiceTest {
 
     @Test
     public void testDeleteDatastreamDeletesDatastream() {
+        var resource = mock(Resource.class);
+        when(resource.hasProperty(eq(Cdr.hasFullDescription))).thenReturn(true);
+
+        var request = new DatastreamDeleteRequest();
+        request.setAgent(agent);
+        request.setPidString(pidString);
+        request.setDatastreamType(FULL_DESCRIPTION);
+        when(repositoryObjectLoader.getFileObject(eq(pid))).thenReturn(fileObject);
+        when(fileObject.getResource()).thenReturn(resource);
+
+        service.deleteDatastream(request);
+        var fullDescDatastreamPid = DatastreamPids.getDatastreamPid(pid, FULL_DESCRIPTION);
+        verify(versioningService).deleteAndRecordLatestVersion(eq(fullDescDatastreamPid));
+        verify(repositoryObjectFactory).deleteProperty(any(), eq(Cdr.hasFullDescription));
+        // Verify operation message
+        verify(operationsMessageSender).sendUpdateDescriptionOperation(eq("test_user"), anyList(), eq(IndexingPriority.normal));
+    }
+
+    @Test
+    public void testDeleteDatastreamDeletesDatastreamNoResource() {
         var request = new DatastreamDeleteRequest();
         request.setAgent(agent);
         request.setPidString(pidString);
@@ -230,9 +250,11 @@ public class DatastreamUpdateServiceTest {
         service.deleteDatastream(request);
         var fullDescDatastreamPid = DatastreamPids.getDatastreamPid(pid, FULL_DESCRIPTION);
         verify(versioningService).deleteAndRecordLatestVersion(eq(fullDescDatastreamPid));
+        verify(repositoryObjectFactory, never()).deleteProperty(any(), eq(Cdr.hasFullDescription));
         // Verify operation message
         verify(operationsMessageSender).sendUpdateDescriptionOperation(eq("test_user"), anyList(), eq(IndexingPriority.normal));
     }
+
 
     @Test
     public void testDeleteDatastreamNoMessageSending() {

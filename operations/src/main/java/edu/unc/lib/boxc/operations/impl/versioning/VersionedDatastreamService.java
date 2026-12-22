@@ -21,6 +21,9 @@ import edu.unc.lib.boxc.operations.api.exceptions.StateUnmodifiedException;
 import edu.unc.lib.boxc.persist.impl.InputStreamDigestUtil;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.jena.rdf.model.Model;
+import org.fcrepo.client.FcrepoClient;
+import org.fcrepo.client.FcrepoOperationFailedException;
+import org.fcrepo.client.FcrepoResponse;
 import org.slf4j.Logger;
 
 import edu.unc.lib.boxc.fcrepo.exceptions.ServiceException;
@@ -54,6 +57,7 @@ public class VersionedDatastreamService {
     private BinaryTransferService transferService;
     private TransactionManager transactionManager;
     private DerivativeService derivativeService;
+    private FcrepoClient fcrepoClient;
     private static final PidLockManager lockManager = PidLockManager.getDefaultPidLockManager();
 
     /**
@@ -123,11 +127,11 @@ public class VersionedDatastreamService {
             log.debug("Adding history for datastream {}", dsPid);
             // Add the current head version to the history log
             updateDatastreamHistory(session, dsObj);
+            // delete binary object and its tombstone from fedora
+            purgeObject(dsObj.getPid().getRepositoryUri());
             // have session delete head version of the file at the binary path
             var datastreamUri = getDatastreamFileUri(dsPid, dsObj);
             session.delete(datastreamUri);
-            // have session delete tombstone
-            session.delete(getDatastreamTombstoneUri(datastreamUri));
         } catch (Exception e) {
             if (tx != null) {
                 tx.cancelAndIgnore();
@@ -141,6 +145,24 @@ public class VersionedDatastreamService {
             if (session != null) {
                 session.close();
             }
+        }
+    }
+
+    /**
+     * Remove the specified object and its fcr:tombstone from fedora
+     * @param objUri
+     */
+    protected void purgeObject(URI objUri) {
+        log.debug("Deleting object {} from fedora", objUri);
+        try (FcrepoResponse ignored = fcrepoClient.delete(objUri).perform()) {
+        } catch (FcrepoOperationFailedException | IOException e) {
+            throw new ServiceException("Unable to clean up child object " + objUri, e);
+        }
+
+        URI tombstoneUri = URI.create(URIUtil.join(objUri, FCR_TOMBSTONE));
+        try (FcrepoResponse ignored = fcrepoClient.delete(tombstoneUri).perform()) {
+        } catch (FcrepoOperationFailedException | IOException e) {
+            throw new ServiceException("Unable to clean up child tombstone object " + objUri, e);
         }
     }
 
@@ -195,10 +217,6 @@ public class VersionedDatastreamService {
         var datastreamType = DatastreamType.getByIdentifier(dsPid.getId());
         var filepath = derivativeService.getDerivativePath(dsObj.getPid(), datastreamType);
         return filepath.toUri();
-    }
-
-    private URI getDatastreamTombstoneUri(URI datastreamObjUri) {
-        return URI.create(URIUtil.join(datastreamObjUri, FCR_TOMBSTONE));
     }
 
     /**
@@ -326,6 +344,10 @@ public class VersionedDatastreamService {
 
     public void setDerivativeService(DerivativeService derivativeService) {
         this.derivativeService = derivativeService;
+    }
+
+    public void setFcrepoClient(FcrepoClient fcrepoClient) {
+        this.fcrepoClient = fcrepoClient;
     }
 
     /**

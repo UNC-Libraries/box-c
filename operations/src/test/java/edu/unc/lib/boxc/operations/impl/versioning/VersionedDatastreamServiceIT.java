@@ -15,12 +15,16 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.Date;
 import java.util.List;
 
 import edu.unc.lib.boxc.model.api.exceptions.NotFoundException;
+import edu.unc.lib.boxc.model.api.objects.FileObject;
 import edu.unc.lib.boxc.operations.api.exceptions.StateUnmodifiedException;
+import edu.unc.lib.boxc.persist.impl.storage.StorageLocationManagerImpl;
 import org.apache.commons.io.FileUtils;
+import org.fcrepo.client.FcrepoClient;
 import org.jdom2.Document;
 import org.jdom2.Element;
 import org.jdom2.output.Format;
@@ -63,6 +67,7 @@ import edu.unc.lib.boxc.persist.impl.transfer.BinaryTransferServiceImpl;
 })
 public class VersionedDatastreamServiceIT {
     private static final String TEST_TITLE = "Historical doc";
+    private final static String LOC1_ID = "loc1";
 
     @TempDir
     public Path tmpFolder;
@@ -83,6 +88,10 @@ public class VersionedDatastreamServiceIT {
     private RepositoryObjectTreeIndexer treeIndexer;
     @Autowired
     private TransactionManager transactionManager;
+    @Autowired
+    private StorageLocationManagerImpl locationManager;
+    @Autowired
+    private FcrepoClient fcrepoClient;
 
     private IngestSourceManagerImpl sourceManager;
     private Path sourcePath;
@@ -99,6 +108,7 @@ public class VersionedDatastreamServiceIT {
         service.setRepositoryObjectFactory(repoObjFactory);
         service.setRepositoryObjectLoader(repoObjLoader);
         service.setTransactionManager(transactionManager);
+        service.setFcrepoClient(fcrepoClient);
 
         File sourceMappingFile = new File(tmpFolder.toFile(), "sourceMapping.json");
         FileUtils.writeStringToFile(sourceMappingFile, "[]", "UTF-8");
@@ -332,6 +342,23 @@ public class VersionedDatastreamServiceIT {
         assertNotNull(repoObjLoader.getBinaryObject(historyPid), "History object should have been created");
     }
 
+    @Test
+    public void deleteAndRecordLatestVersion_NoExistingHistory() throws Exception {
+        WorkObject work = repoObjFactory.createWorkObject(null);
+        var fileObject = addFileToWork(work);
+        treeIndexer.indexAll(baseAddress);
+
+        var transcriptPid = DatastreamPids.getTranscriptPid(work.getPid());
+    }
+
+    @Test
+    public void deleteAndRecordLatestVersion_WithExistingHistory() throws Exception {
+        WorkObject work = repoObjFactory.createWorkObject(null);
+        var fileObject = addFileToWork(work);
+        treeIndexer.indexAll(baseAddress);
+        var transcriptPid = DatastreamPids.getTranscriptPid(work.getPid());
+    }
+
     private InputStream getModsDocumentStream(String title) throws Exception {
         Document document = new Document()
                 .addContent(new Element("mods", MODS_V3_NS)
@@ -375,5 +402,19 @@ public class VersionedDatastreamServiceIT {
     private List<Element> listVersions(Document logDoc) {
         return logDoc.getRootElement()
                 .getChildren(DatastreamHistoryLog.VERSION_TAG, DCR_PACKAGING_NS);
+    }
+
+    private FileObject addFileToWork(WorkObject workObj) throws Exception {
+        String bodyString = "Content";
+        String mimetype = "text/plain";
+        PID filePid = pidMinter.mintContentPid();
+        Path storagePath = Paths.get(locationManager.getStorageLocationById(LOC1_ID)
+                .getNewStorageUri(filePid));
+        Files.createDirectories(storagePath);
+        File contentFile = Files.createTempFile(storagePath, "file", ".txt").toFile();
+        String sha1 = "4f9be057f0ea5d2ba72fd2c810e8d7b9aa98b469";
+        String filename = contentFile.getName();
+        FileUtils.writeStringToFile(contentFile, bodyString, "UTF-8");
+        return workObj.addDataFile(filePid, contentFile.toPath().toUri(), filename, mimetype, sha1, null, null);
     }
 }
