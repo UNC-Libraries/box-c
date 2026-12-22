@@ -24,8 +24,9 @@ public class BulkXMLConstants {
 
     public final static Set<DatastreamType> DEFAULT_DS_TYPES = EnumSet.of(DatastreamType.MD_DESCRIPTIVE);
     public final static Set<DatastreamType> EXPORTABLE_DS_TYPES = EnumSet.of(
-            DatastreamType.MD_DESCRIPTIVE, DatastreamType.MD_DESCRIPTIVE_HISTORY, DatastreamType.MD_EVENTS,
-            DatastreamType.TECHNICAL_METADATA, DatastreamType.TECHNICAL_METADATA_HISTORY);
+            DatastreamType.ALT_TEXT, DatastreamType.FULL_DESCRIPTION, DatastreamType.MD_DESCRIPTIVE,
+            DatastreamType.MD_DESCRIPTIVE_HISTORY, DatastreamType.MD_EVENTS, DatastreamType.TECHNICAL_METADATA,
+            DatastreamType.TECHNICAL_METADATA_HISTORY, DatastreamType.TRANSCRIPT);
     public final static Set<DatastreamType> UPDATEABLE_DS_TYPES = EnumSet.of(DatastreamType.MD_DESCRIPTIVE);
 
     private BulkXMLConstants() {
