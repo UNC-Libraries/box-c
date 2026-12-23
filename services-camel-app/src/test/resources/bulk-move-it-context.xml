@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<beans xmlns="http://www.springframework.org/schema/beans"
+       xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+       xmlns:camel="http://camel.apache.org/schema/spring"
+       xsi:schemaLocation="
+           http://www.springframework.org/schema/beans
+           https://www.springframework.org/schema/beans/spring-beans.xsd
+           http://camel.apache.org/schema/spring
+           http://camel.apache.org/schema/spring/camel-spring.xsd">
+
+    <bean id="properties" class="org.apache.camel.component.properties.PropertiesComponent">
+        <property name="location" value="classpath:bulk-move-it-config.properties" />
+    </bean>
+
+    <bean id="bridgePropertyPlaceholder" class="org.apache.camel.spring.spi.BridgePropertyPlaceholderConfigurer">
+        <property name="location" value="classpath:bulk-move-it-config.properties" />
+    </bean>
+
+    <bean id="objectPathFactory"
+          class="org.mockito.Mockito" factory-method="mock">
+        <constructor-arg type="java.lang.Class"
+                         value="edu.unc.lib.boxc.search.solr.services.ObjectPathFactory" />
+    </bean>
+
+    <bean id="mailSender" class="org.mockito.Mockito" factory-method="mock">
+        <constructor-arg type="java.lang.Class" value="org.springframework.mail.javamail.JavaMailSender" />
+    </bean>
+
+    <bean id="updateCompleteTemplate" class="org.mockito.Mockito" factory-method="mock">
+        <constructor-arg type="java.lang.Class" value="com.samskivert.mustache.Template" />
+    </bean>
+
+    <bean id="updateFailedTemplate" class="org.mockito.Mockito" factory-method="mock">
+        <constructor-arg type="java.lang.Class" value="com.samskivert.mustache.Template" />
+    </bean>
+
+    <bean id="jmsTemplate" class="org.springframework.jms.core.JmsTemplate">
+        <property name="connectionFactory" ref="jmsFactory" />
+        <property name="defaultDestinationName" value="${cdr.stream}" />
+        <property name="pubSubDomain" value="false" />
+    </bean>
+
+    <bean id="operationsMessageSender" class="edu.unc.lib.boxc.operations.jms.OperationsMessageSender">
+        <property name="jmsTemplate" ref="jmsTemplate" />
+    </bean>
+
+    <bean id="bulkMoveObjectsProcessor" class="edu.unc.lib.boxc.services.camel.bulkMove.BulkMoveObjectsProcessor">
+        <property name="aclService" ref="aclService" />
+        <property name="repositoryObjectLoader" ref="repositoryObjectLoader" />
+        <property name="operationsMessageSender" ref="operationsMessageSender" />
+        <property name="objectPathFactory" ref="objectPathFactory" />
+        <property name="premisLoggerFactory" ref="premisLoggerFactory" />
+        <property name="transactionManager" ref="txManager" />
+        <property name="mailSender" ref="mailSender" />
+        <property name="updateCompleteTemplate" ref="updateCompleteTemplate" />
+        <property name="updateFailedTemplate" ref="updateFailedTemplate" />
+        <property name="fromAddress" value="reply@example.com" />
+        <property name="adminAddress" value="admin@example.com" />
+    </bean>
+
+    <bean id="bulkMoveJmsTemplate" class="org.springframework.jms.core.JmsTemplate">
+        <property name="connectionFactory" ref="jmsFactory" />
+        <property name="defaultDestinationName" value="${cdr.bulkmove.stream}" />
+        <property name="pubSubDomain" value="false" />
+    </bean>
+
+    <camel:camelContext id="cdrBulkMove">
+        <camel:package>edu.unc.lib.boxc.services.camel.bulkMove</camel:package>
+    </camel:camelContext>
+
+</beans>
